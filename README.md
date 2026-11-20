@@ -114,7 +114,8 @@ dotnet run --project tools/probe -c Release
 | [docs/MEMORY-API.md](docs/MEMORY-API.md) | 底层调用知识：每个内存区域用什么系统调用、代价、已知坑 |
 | [docs/PROVENANCE.md](docs/PROVENANCE.md) | 来源记录：哪些是原创、哪些来自公开资料 |
 | [docs/EDITING.md](docs/EDITING.md) | 修改纪律与验证流程 |
-| [docs/HANDOFF.md](docs/HANDOFF.md) | 交接：已完成什么、还剩什么、踩过哪些坑 |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | 交接：当前状态、历史、暂缓的事、环境坑 |
+| [docs/WORKFLOW.md](docs/WORKFLOW.md) | 工作流程：一轮工作怎么走、约定、验证手段 |
 
 ---
 

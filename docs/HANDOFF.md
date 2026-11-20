@@ -2,7 +2,7 @@
 
 写给下一个接手的人（或下一个会话的我自己）。目标：**半小时内**知道项目在哪、怎么构建、怎么验证、以及哪些说法已经不成立。
 
-本文件核对时间：**2026-11-02**。下面每一条"实测"都是这一轮跑出来的，不是从旧文档抄的。
+本文件核对时间：**2026-11-07**。下面每一条"实测"都是这一轮跑出来的，不是从旧文档抄的。
 
 ---
 
@@ -10,15 +10,17 @@
 
 | 项 | 值 |
 |---|---|
-| 仓库 | `D:\MemMop\MemMop`（分支 `main`，工作区**干净**，HEAD `8d00749`） |
-| 远程 | `https://github.com/MiraCeo/MemMop.git` |
-| 同步状态 | **本地领先 79 个提交，全部没推**；`origin/main` 只到 `072e437 chore: project founding` |
-| 形态 | .NET Framework 4.7.2 + WPF，单 exe，产物 **99.5 KB**，无外部依赖 |
-| 版本 | `0.2.0`（`src/MemMop/MemMop.csproj`），构建时自动附加 git sha |
-| 规模 | `src` 下 40 个 `.cs` / `.xaml`，共 **4309 行**（不含 bin/obj） |
-| 一句话 | 功能对齐 1.x；界面还差几处；双语只做了三成；自动清理没有设置入口 |
+| 仓库 | `D:\MemMop\MemMop`（分支 `main`，工作区**干净**，HEAD `688ac5f`） |
+| 远程 | `https://github.com/MiraCeo/MemMop.git`（public） |
+| 同步状态 | **已推送，本地领先 0 个提交**；共 126 个提交 |
+| 发布 | `v0.9.0`，GitHub Release 带 `MemMop.exe` |
+| 形态 | .NET Framework 4.7.2 + WPF，单 exe，产物 **261.5 KB**，无外部依赖 |
+| 版本 | `0.9.0`（`src/MemMop/MemMop.csproj`），构建时自动附加 git sha |
+| 规模 | `src` 下 51 个 `.cs` / `.xaml`，共 **7470 行**（不含 bin/obj） |
+| 许可证 | **GPL v3**（`LICENSE`，原文未改） |
+| 一句话 | 五个页签全部完成，双语 100%，图标、托盘、日志、统计都在；缺安装包和签名 |
 
-**接手第一件事：先 `git push` 或至少 `git bundle` 备份那 79 个提交。** 现在这套代码只存在于这一块磁盘上。
+**接手第一件事：跑一遍 `build.ps1` 和 `tools/probe`，确认环境能复现。**
 
 ---
 
@@ -32,17 +34,31 @@ src/MemMop/
     IMemoryReclaimer.cs    清理项的统一接口（Try / 名称 / 代价）
     Reclaimers/*.cs        7 个清理项的实现
     AutoCleanPolicy.cs     自动清理的"什么时候跑、跑哪些"（纯规则，可单测）
-    Settings.cs            HKCU 存储
+    Settings.cs            HKCU 存储（18 个值）
     AutoStart.cs           登录触发的计划任务（schtasks）
     Privileges.cs          SeProfileSingleProcess / SeDebug 提权
-    Log.cs                 事件日志优先，失败落文件
-    Strings.cs             中英两份文案（**没有 JSON**，全部内联在这里）
+    Log.cs                 写文件（%LOCALAPPDATA%\MemMop\memmop.log），1 MB 轮转
+    Strings.cs             中英两份文案（**没有 JSON**，全部内联在这里，约 90 个属性）
+    MemorySample.cs        一次读数
+    MemoryHistory.cs       环形缓冲，每 2 秒一个点，1800 个 = 1 小时
+    CleanRecord.cs         一次清理的记录（存稳定名，不存标题）
+    CleanHistory.cs        最近 100 条，只在内存里
+    ProcessOptimizer.cs    单进程收缩（EmptyWorkingSet）
+    AppPage.cs             页签枚举，索引和 XAML 顺序绑在一起
   Services/
-    TrayService.cs         唯一知道 WinForms 的文件（NotifyIcon + ContextMenuStrip）
+    TrayService.cs         唯一知道 WinForms 的文件（NotifyIcon + 主题化的 ContextMenuStrip）
     HotkeyService.cs       RegisterHotKey 全局热键
-  ViewModel/MainViewModel.cs  700 行，逻辑都在这里
-  Controls/                ProportionBar（四段条）、RingChart（紧凑视图环形）
-  Theme/                   6 套色板 + Styles.xaml（519 行控件模板），默认 `Tokens.Ceobe.xaml`
+  ViewModel/
+    MainViewModel.cs       1300 行，逻辑都在这里
+    AreaItem.cs            一个清理区域的行
+    StatisticsRows.cs      统计页的两个行类型
+  Controls/
+    ProportionBar.cs       四段条
+    RingChart.cs           环形图（主页 + 紧凑视图）
+    LineChart.cs           折线图（统计页完整版 + 主页迷你版，`Bare` 开关切换）
+  Converters/
+    TextExtension.cs       `{c:Text Key}` 标记扩展，绑定 Strings
+  Theme/                   6 套色板 + Styles.xaml，默认 `Tokens.Ceobe.xaml`
 ```
 
 分层与 `docs/SPEC.md` 第 10 节一致：UI 不直接调系统 API，引擎不知道"手动还是自动"，策略层决定这次跑哪些区域。
@@ -52,30 +68,32 @@ src/MemMop/
 | 项 | 事实 |
 |---|---|
 | 设置存放 | `HKCU\SOFTWARE\MemMop`（绿色免安装的前提） |
-| 日志 | Windows 事件日志，源名 `MemMop`；注册失败时降级写文件，**任何路径都不抛异常** |
+| 日志 | `%LOCALAPPDATA%\MemMop\memmop.log`，超过 1 MB 轮转成 `.1`；**任何路径都不抛异常** |
 | 单实例 | `Mutex("MemMop.SingleInstance")` |
 | 开机自启 | `schtasks /TN MemMop`，最高权限、登录触发，不弹 UAC |
 | 清理热键 | 默认**关闭**，`Ctrl+Alt+M`（`Settings.HotkeyModifiers/Key`） |
-| 自动清理 | `DispatcherTimer` 30 秒一跳 → `TryAutoCleanAsync`；**但界面上没有设置入口，`AutoCleanMinutes` / `LowMemoryPercent` 默认 0 ⇒ 实际永不触发** |
+| 自动清理 | `DispatcherTimer` 30 秒一跳 → `TryAutoCleanAsync`；间隔和阈值在设置页有滑块 |
+| 采样 | 每 2 秒一次（`_ticks % 2`），进程表每 5 秒一次（`_ticks % 5`） |
 
 ---
 
-## 三、构建
+## 三、构建与验证
 
 ```powershell
 cd D:\MemMop\MemMop
 pwsh -NoProfile -File build.ps1
 ```
 
-实测输出（2026-11-02）：
+实测输出（2026-11-07）：
 
 ```
   output  : D:\MemMop\MemMop\dist\MemMop.exe
-  version : 0.2.0+8d007490c4b5cb1d5b2a19972dc28115880039f2
-  size    : 99.5 KB
-  sha256  : FD7FC512E1E18D19560BDA270444E71D02F4F2BDFB4A000C0F114DFC202B019B
+  version : 0.9.0+86f9abc...
+  size    : 261.5 KB
+  sha256  : E1709A1671D240CDFBABF7F49D49E1975E78E15C42167492A876DBD5EDBAB3A2
   needs   : .NET Framework 4.7.2+ (installed on Windows 10 1803+ and Windows 11)
   beside  : MemMop.exe.config, MemMop.pdb (not required to run)
+  shots   : D:\MemMop\MemMop\tools\shot\bin\Release\net472\Shot.exe
 ```
 
 - **构建前必须关掉正在运行的 MemMop**，否则替换 `dist` 里的 exe 会失败（脚本会报错，不会静默复制旧文件）。
@@ -83,31 +101,67 @@ pwsh -NoProfile -File build.ps1
 - 本机 SDK 是 **dotnet 10**，能编译 `net472`（.NET Framework 参考程序集已装），不需要 VS。
 - `build.ps1` 用 `$MyInvocation.MyCommand.Path` 定位根目录，**没有硬编码路径**，整个仓库可以搬到任何位置。
 
----
+### 三个验证工具
 
-## 四、三个验证工具
-
-| 工具 | 命令 | 现在的实际状态 |
+| 工具 | 命令 | 状态 |
 |---|---|---|
-| `tools/probe` | `dotnet run --project tools/probe -c Release` | **只验热键**。`Program.cs` 只剩 10 行，输出 4 行热键数值。`README` 里"验证内存数值、清理结果、策略规则"的描述已经不成立 |
-| `tools/shot` | `dotnet build tools/shot/Shot.csproj -c Release` 然后 `tools\shot\bin\Release\net472\Shot.exe <目录>` | **可用**。离屏把主页/设置/紧凑视图渲染成 PNG（540×640 @144 DPI）。只保留了 `Ceobe` 一套色板和 `L3` 一个变体 |
-| `tools/measure` | `dotnet run --project tools/measure` | 渲染单个自绘元素并扫像素，报包围盒与偏移。用于"居中到底居中没"这类必须量数字的地方 |
-
-`tools/probe` 会被改写之前，**不要指望它验证清理逻辑**。要验证清理结果，用 `tools/shot` 看界面 + 手动跑一次清理看通知。
+| `tools/probe` | `dotnet run --project tools/probe -c Release` | **可用**。检查内存四段是否加得起来、双语目录有没有空条目、七个区域是否齐全、日志能否写出、热键默认值。**不覆盖清理本身**（需要管理员权限） |
+| `tools/shot` | `dotnet build tools/shot/Shot.csproj -c Release` 然后 `tools\shot\bin\Release\net472\Shot.exe <目录>` | **可用**。离屏渲染全部界面到 PNG（21 张，中英双语），并自检没有写注册表 |
+| `tools/measure` | `dotnet run --project tools/measure` | 渲染单个自绘元素并扫像素，报包围盒与偏移 |
 
 截图不依赖提权、不依赖桌面会话，可以在这台机器的无头环境里跑。
 
 ---
 
-## 五、git 状态（最需要注意的一条）
+## 四、git 与发布
 
 ```
-HEAD        8d00749  docs: a handoff note ...           2026-11-02 23:45
-origin/main 072e437  chore: project founding            2026-11-01 16:16
-差距        79 个提交，从未推送
+HEAD        688ac5f  docs: state the code signing policy signpath asks for
+origin/main 688ac5f  （一致）
+提交总数    126
 ```
 
-`origin/main` 上只有一个"奠基"提交，也就是说**远端仓库里没有任何实现代码**。推送是本轮交接里优先级最高的一件事。
+**已发布 `v0.9.0`**：https://github.com/MiraCeo/MemMop/releases/tag/v0.9.0
+
+Release 说明里写了功能、安装方式、**首次运行会看到 SmartScreen**、SHA256、已知限制。
+
+---
+
+## 五、暂缓的事：交付形态
+
+**决定：暂缓。** 理由记在这里，免得下次打开时又从头纠结。
+
+### 安装包
+
+没做。现在只发裸 exe，用户自己放到某个目录。
+
+**要做的话**：Inno Setup（免费），脚本大概 60 行——开始菜单快捷方式、卸载入口、`requireAdministrator` 清单、安装时创建开机自启任务。
+
+**为什么暂缓**：自己用不需要。给别人用才需要。
+
+### 代码签名
+
+没做。首次运行会弹「Windows 已保护你的电脑」，点「更多信息」→「仍要运行」。
+
+**走过的路**：查了 [SignPath Foundation](https://signpath.org)（开源项目免费签名），读了条款，做了准备：
+
+- ✅ GPL v3 许可证
+- ✅ 已发布 v0.9.0
+- ✅ README 里有 `## Code signing policy` 一节
+- ✅ GitHub 两步验证已开
+- ❌ **没有公开的 CI workflow**（条款要求「二进制必须以可验证的方式从源码构建」）
+- ❌ **没有可验证的声誉**（0 star、0 下载）
+
+**为什么暂缓**：准备要两三小时，审核要等几周，通过后每次发布还要人工批准一次。换来的只是弹窗里从「未知发布者」变成「SignPath Foundation」。**投入产出比不划算。**
+
+**如果以后要做**，顺序是：
+
+1. 加 `.github/workflows/build.yml`（`windows-latest`，跑 `build.ps1` + `probe`，上传 artifact）
+2. 把 README 的签名政策写详细（会签什么、构建流程、团队角色、分发位置、隐私政策）
+3. 攒一点下载量
+4. 填 https://signpath.org/apply.html
+
+**注意**：证书签给 SignPath Foundation，不是签给作者。用户看到的发布者是「SignPath Foundation」。
 
 ---
 
@@ -333,80 +387,63 @@ origin/main 072e437  chore: project founding            2026-11-01 16:16
 
 ---
 
+
+---
+
 ## 七、文档地图：哪份可信
 
-| 文件 | 可信度 | 说明 |
+| 文件 | 内容 | 可信度 |
 |---|---|---|
-| `docs/SPEC.md` | **高** | 产品决定（定位、界面结构、默认值、行为规则、指标口径）。2.x 大体按它实现；只有 §2.2 的"自动清理两个滑块"还没做 |
-| `docs/MEMORY-API.md` | **高** | 底层调用与坑，面向事实，与实现版本无关 |
-| `docs/PROVENANCE.md` | **高** | 来源记录 |
-| `docs/EDITING.md` | **中** | "四条硬规则"与"第零条"仍然有效；但**末尾"验证流程"整段是 1.x 遗留**（见下） |
-| `README.md` | **中** | 定位与功能描述准确；但"约 54 KB"过时（现 99.5 KB），"自动清理：定时与低内存阈值"实际没有入口 |
+| `README.md` | 项目介绍、功能、构建、验证、许可证 | **可信**（2026-11-07 重写） |
+| `docs/SPEC.md` | 产品规格：界面结构、设置与默认值、行为规则、指标口径 | 可信，但**界面结构一节落后于实现**（还是四个页签） |
+| `docs/MEMORY-API.md` | 每个内存区域用什么系统调用、代价、已知坑 | 可信 |
+| `docs/PROVENANCE.md` | 来源记录 | 可信 |
+| `docs/EDITING.md` | 修改纪律与验证流程 | 可信 |
+| `docs/WORKFLOW.md` | **一轮工作怎么走、约定、踩过的坑** | 可信（2026-11-07 新写） |
+| 本文件 | 状态、历史、暂缓的事 | 可信 |
 
-`docs/EDITING.md` 里失效的部分（1.x 时代、路径 `D:\MemClean` 已不存在）：
-
-```powershell
-# 这些脚本属于 1.x 的 WinMemoryCleaner 分支，与 2.x 仓库无关
-pwsh -File D:\MemClean\refs\wnmc\build.ps1
-pwsh -File D:\MemClean\tools\verify-fork-invariants.ps1
-pwsh -File D:\MemClean\tools\verify_localization_load.ps1
-pwsh -File D:\MemClean\tools\render-ui.ps1 -Normal
-```
-
-2.x 的验证只有三条：**`build.ps1` 构建 → `tools/shot` 出图 → `tools/probe` 跑一遍不崩**（probe 现在很薄，见第四节）。"语言键三边同步""清单检查"那一套在 2.x 不存在，因为 2.x 没有 JSON 语言文件和 manifest 校验脚本。
+**`D:\MemMop\docs\`（仓库外那份）是旧副本**，SPEC 和 EDITING 内容与仓库里的不同，不要用。
 
 ---
 
 ## 八、工作区布局（`D:\MemMop`）
 
-| 路径 | 是什么 | 交接后还要吗 |
-|---|---|---|
-| `MemMop/` | **当前仓库（2.x）** | 要。唯一真相 |
-| `MemClean/` | KoshyJohn Memory Cleaner 3.00 的逆向资料（原版 exe、反编译源码、`FINDINGS.md`） | 要。结论的来源 |
-| `refs/` | **参考资料**（见 `refs/README.md`）：`wnmc/` 1.x 分支源码、`WMC/` 上游原版 | 要 |
-| `dist/MemMop_Archived.7z` | 1.x 的 72 个 exe 归档（29 MB → 1.2 MB） | 要 |
-| `docs/`（根目录，4 个 md） | 仓库 `docs/` 的旧副本，`EDITING.md` 比仓库里的旧 30 行 | 不要 |
-| `tools/`（根目录） | 会话期一次性脚本：212 个 `.py`、截图、1.x 时代的 `.ps1` | 不要 |
-| `build/` | 1.x WPF 阶段的构建残留（`qa/` + msbuild 日志） | 不要 |
-| `debug.log` | 会话日志 | 不要 |
-
-精确体积与删除分级见工作区根目录的 `CLEANUP.md`。
-
-> 2026-11-03 已清理：`MemMop/src/MemMop/bin`（160.7 MB，其中 160.4 MB 是 .NET 8 死产物）、`obj`、
-> 三个工具的 `bin`/`obj`、`MemClean/toolchain/autoit3`（32.5 MB）、`refs/wnmc/src/packages`（234.7 MB）
-> 等共 480 MB 已删。删完 `build.ps1` 复验通过，`bin` 从 160.7 MB 变成 0.13 MB。
+```
+MemMop/          仓库（git）
+  src/           源码
+  tools/         probe / shot / measure
+  docs/          文档
+  dist/          构建产物（gitignore）
+refs/wnmc/       MemMop-Archived 的 checkout（旧项目，只读参考）
+MemClean/        旧 MemClean 工具的反编译材料（只读参考）
+tools/mmshots/   21 张截图
+tools/probe_memory_lists.ps1   探测内核内存列表偏移的独立脚本
+docs/            旧副本，不要用
+CLEANUP.md       早期清理计划，已执行完
+```
 
 ---
 
 ## 九、环境坑（这一轮实际踩到的）
 
-1. **这个 shell 是 Windows PowerShell 5.1，不是 pwsh 7。** `Get-Content` 默认按 GBK 解码，读 UTF-8 无 BOM 的中文文件会变成 `蹇嗗共浜屽噣` 这种乱码。规则：**读中文一律** `Get-Content -Encoding utf8` 或 `[System.IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)`；跑脚本用 `pwsh -NoProfile -File`（7.6.9 已装）。
-2. **仓库里所有源文件都是 UTF-8 无 BOM**。任何"读-改-写"的脚本如果用了默认编码，会把中文写坏。
-3. 本机只有 dotnet 10 SDK，没有 Visual Studio。`net472` 能编，WPF XAML 编译也正常。
-4. `dotnet build` 中途被打断会在 `src/MemMop/` 留下 `*_wpftmp.csproj`，见第六节第 8 条。
-5. **构建前关掉 MemMop**。`dist\MemMop.exe` 被进程占用时 `Copy-Item` 会失败并抛出。
+| 坑 | 现象 | 处理 |
+|---|---|---|
+| **PowerShell 多行 `.Replace()` 静默失败** | 脚本里的 `\n` 匹配不上文件的 `\r\n`，替换不生效且不报错 | 多行改动一律用 `edit` 工具，不用脚本 |
+| **DSH 沙箱禁止子进程写工作区外** | 截图工具写注册表、写 `%LOCALAPPDATA%` 都失败；PowerShell 直接写却成功 | 涉及这两处的验证只能靠代码审查，或让用户在真实环境跑 |
+| **`pack://` URI 必须带程序集名** | `pack://application:,,,/Assets/x.ico` 在截图工具里解析失败（它把 XAML 编进自己的 exe） | 写成 `pack://application:,,,/MemMop;component/Assets/x.ico` |
+| **`record` 在 net472 上编译不过** | `CS0518: IsExternalInit 未定义` | 用普通 `readonly struct` + 构造函数 |
+| **`System.Drawing.Icon` 读不了 PNG 压缩的 ico 条目** | 返回彩色噪点，尺寸却是对的 | 128 及以下存成 32bpp DIB，256 用 PNG |
+| **`MarkupExtension` 返回 Binding 要自己 ProvideValue** | `"Binding" 不是属性 "Text" 的有效值` | `return binding.ProvideValue(serviceProvider)` |
+| **`[MarkupExtensionReturnType(typeof(string))]` 会破坏绑定** | 同上 | 不要加这个特性 |
+| **`TimeSpan * int` 在 net472 上不存在** | 编译错误 | `now.AddSeconds(-5 * n)` |
+| **`Math.Clamp` 在 net472 上不存在** | 编译错误 | `Math.Max(0, Math.Min(...))` |
+| **WinForms + WPF 同时引用导致类型歧义** | `Brush` / `Pen` / `Size` / `Binding` / `MessageBox` 都不明确 | 加 `using Brush = System.Windows.Media.Brush;` 之类的别名 |
+| **截图工具编译了应用的 XAML** | 改了 XAML 不重建截图工具，渲染的是旧界面 | `build.ps1` 已经会一起构建 |
+| **`VerticalAlignment="Stretch"` 在 StackPanel 里无效** | 子元素拿不到剩余高度 | 换成 `Grid` + `Height="*"` 的行 |
+| **`ContextMenuStrip` 的 `Region` 会裁掉边框** | 圆角之后四个角缺一块 | 边框也画成圆角路径 |
 
 ---
 
 ## 十、一句话
 
-**这个仓库的可信度来自三件事：能编译、能量化、能看图。** 任何绕过其中之一的"改好了"，都曾经是错的。
-
----
-
-## 附：本轮交接做过的验证（可复现）
-
-```powershell
-# 1. 构建
-pwsh -NoProfile -File build.ps1
-#    → 0.2.0+8d00749，99.5 KB，sha256 FD7FC512E1E18D…
-
-# 2. 探针（只验热键）
-dotnet run --project tools/probe -c Release
-#    → hotkey enabled False / modifiers 0x3 / key 0x4D / after enable True
-
-# 3. 截图（主页 + 设置 + 紧凑）
-dotnet build tools/shot/Shot.csproj -c Release
-tools\shot\bin\Release\net472\Shot.exe D:\MemMop\tools\mmshots\handoff
-#    → ceobe-L3.png / ceobe-settings.png / ceobe-compact.png
-```
+**功能做完了，文档对齐了，许可证定了，发布过了。剩下的都是"给别人用"才需要的东西。**
