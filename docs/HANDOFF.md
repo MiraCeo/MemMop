@@ -15,6 +15,7 @@
 | 远程 | `https://github.com/MiraCeo/MemMop.git`（public） |
 | 同步状态 | **已推送，本地领先 0 个提交**；共 127 个提交；`v0.9.0` tag 在远程（本地克隆从未 `fetch --tags`，所以本地 `git tag` 是空的） |
 | 发布 | `v0.9.0`，GitHub Release 带 `MemMop.exe` |
+| CI | `.github/workflows/build.yml`：`windows-latest` 跑 `build.ps1` + `probe`，把 exe 作为 artifact 上传 |
 | 形态 | .NET Framework 4.7.2 + WPF，单 exe，产物 **261.5 KB**，无外部依赖 |
 | 版本 | `0.9.0`（`src/MemMop/MemMop.csproj`），构建时自动附加 git sha |
 | 规模 | `src` 下 51 个 `.cs` / `.xaml`，共 **7470 行**（不含 bin/obj） |
@@ -150,14 +151,14 @@ Release 说明里写了功能、安装方式、**首次运行会看到 SmartScre
 - ✅ 已发布 v0.9.0
 - ✅ README 里有 `## Code signing policy` 一节
 - ✅ GitHub 两步验证已开
-- ❌ **没有公开的 CI workflow**（条款要求「二进制必须以可验证的方式从源码构建」）
+- ✅ **有公开的 CI workflow**（`.github/workflows/build.yml`，2026-11-28 补上；条款要求「二进制必须以可验证的方式从源码构建」）
 - ❌ **没有可验证的声誉**（0 star、0 下载）
 
 **为什么暂缓**：准备要两三小时，审核要等几周，通过后每次发布还要人工批准一次。换来的只是弹窗里从「未知发布者」变成「SignPath Foundation」。**投入产出比不划算。**
 
 **如果以后要做**，顺序是：
 
-1. 加 `.github/workflows/build.yml`（`windows-latest`，跑 `build.ps1` + `probe`，上传 artifact）
+1. ~~加 `.github/workflows/build.yml`~~ **已完成**（2026-11-28，见 §六.14）
 2. 把 README 的签名政策写详细（会签什么、构建流程、团队角色、分发位置、隐私政策）
 3. 攒一点下载量
 4. 填 https://signpath.org/apply.html
@@ -415,6 +416,20 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 中英两张 `settings*.png` 都正常显示「关闭时最小化到托盘 / minimize to tray on close」，英文没被截断；
 `tools/probe` 的 `string catalog` 两项仍是 ok（中英都无空条目）。
 
+### 14. CI（2026-11-28 新增，`.github/workflows/build.yml`）
+
+`windows-latest` 上六步：checkout → 打印工具链 → `./build.ps1` → `dotnet run --project tools/probe -c Release` → 把版本/大小/SHA256 写进 job summary → 上传 `dist/MemMop.exe` 作为 artifact。
+
+**两步都不能省**：`build.ps1` 保证「artifact 里的二进制确实来自这个提交」（这正是代码签名服务要的「可验证构建」）；`probe` 保证「能编译、但把七区域或双语目录改坏了」这类事在 CI 就红，而不是到用户机器上才发现。
+
+**三个坑**：
+
+- `build.ps1` 里的输出走 `Write-Host`（information 流），`Tee-Object` 抓不到 —— 所以**没有**做「扫日志里有 warning 就失败」这一步。**别以为 CI 在强制 0 警告**，那仍然靠人
+- probe 在本机会固定 16/17（见 §九：沙箱按可执行文件所在位置拦截），**CI 里不是这样**，所以 `Verify` 是真 gate。看到本机失败就去注释它，等于把门拆了
+- 版本号里的 git sha 由 SDK 的 SourceLink 逻辑自己取 `HEAD`，浅克隆就够，不需要 `fetch-depth: 0`
+
+**没验证过的**：本机跑不了 Actions，这个 workflow 还没真跑过一次，首次 push 后要看第一个 run 的结果。最可能出问题的是 `windows-latest` 缺 **.NET Framework 4.7.2 targeting pack**；真缺的话给 `MemMop.csproj` 加一行 `Microsoft.NETFramework.ReferenceAssemblies`（只用于构建期，不会破坏「单文件无外部依赖」的运行形态）。
+
 ---
 
 
@@ -473,7 +488,7 @@ CLEANUP.md       早期清理计划，已执行完
 | **`ContextMenuStrip` 的 `Region` 会裁掉边框** | 圆角之后四个角缺一块 | 边框也画成圆角路径 |
 | **git over HTTPS 默认不可用**（2026-11-28） | `git push` / `ls-remote` 报 `schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS (0x8009030E)`。看着像缺凭据，其实是 schannel 后端坏了 | 加 `-c http.sslBackend=openssl`，或 `git config --global http.sslBackend openssl`。否则 §一 的『每次提交都推』一步都走不通 |
 | **本地克隆没有 tag**（2026-11-28） | `git tag` 是空的，但远程 `v0.9.0` 存在（指向 `688ac5f`） | 这个克隆从没 `fetch --tags`，不是发布丢了。补一次 `git fetch --tags` |
-| **`tools/probe` 的日志检查在这台机器上失败**（2026-11-28） | `log / writes a file` 报 `UnauthorizedAccessException`，路径 `%LOCALAPPDATA%\MemMop\memmop.log`。但同一时刻：PowerShell 直接写**成功**，一段同样代码的新建子进程也**成功** | **不是代码缺陷**，是运行环境只拦了探针那个进程，成因未定。所以 probe 在本机固定 **16 通过 / 1 失败**，不要把它当回归 |
+| **从工作区里启动的 exe 写不了工作区外**（2026-11-28） | `tools/probe` 的 `log / writes a file` 必然失败（`UnauthorizedAccessException`）。但把**同一个 `Probe.exe` 复制到 `%TEMP%` 再跑就是 ok** | **不是代码缺陷**：DSH 沙箱按可执行文件所在位置设限。所以本机 probe 固定 **16/17**，别当回归；**GitHub runner 没有这个限制**，CI 里应当 17/17。`tools/shot` 那句 `can't open file for write !` 也是同一回事——渲染器写临时目录被拒，22 张图照样出 |
 | **`Path=` 绑定字符串会静默失败** | `{Binding Source={x:Static core:Strings.Current}, Path=X}` 里 `X` 不存在时**不报错、不崩**，直接渲染成空白 | 一律用 `{c:Text}` 标记扩展；`Strings` 是 `sealed`，反射路径拼错只有看图才发现（见 §六.13） |
 
 ---

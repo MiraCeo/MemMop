@@ -1,0 +1,68 @@
+# Builds MemMop from source on every push and keeps the executable as an artifact.
+#
+# Two things matter here. The job runs the same build.ps1 a person runs, so a green run means the
+# binary on the artifact really came from this commit - that is the "verifiable build" a code-signing
+# service asks for. And tools/probe runs right after it, so a change that compiles but breaks the
+# string catalog or the seven cleaning areas fails here instead of on someone's machine.
+
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      # The version stamp in the exe is 0.9.0+<git sha>; the SDK reads HEAD itself, so a shallow
+      # checkout is enough. This step only exists so a surprise is obvious in the log.
+      - name: Toolchain
+        shell: pwsh
+        run: |
+          dotnet --version
+          git rev-parse --short HEAD
+
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1
+
+      # Probe deliberately does not touch the cleaning syscalls - those need elevation, which a
+      # hosted runner does not have. It covers what does not: the memory snapshot, both languages,
+      # the seven areas, the log file and the hotkey defaults.
+      - name: Verify
+        shell: pwsh
+        run: dotnet run --project tools/probe -c Release
+
+      - name: Record the hash
+        shell: pwsh
+        run: |
+          $file = Get-Item dist/MemMop.exe
+          $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
+          $version = $file.VersionInfo.ProductVersion
+          $size = [math]::Round($file.Length / 1KB, 1)
+          Add-Content $env:GITHUB_STEP_SUMMARY "### MemMop $version"
+          Add-Content $env:GITHUB_STEP_SUMMARY ""
+          Add-Content $env:GITHUB_STEP_SUMMARY "- size: $size KB"
+          Add-Content $env:GITHUB_STEP_SUMMARY "- sha256: $hash"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: MemMop-${{ github.sha }}
+          path: dist/MemMop.exe
+          if-no-files-found: error
