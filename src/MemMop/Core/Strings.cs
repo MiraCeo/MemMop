@@ -180,7 +180,7 @@ public sealed class Strings : INotifyPropertyChanged
     public string RunOnStartup => _english ? "run at startup" : "开机自启";
 
     /// <summary>Gets the notification switch.</summary>
-    public string ShowNotifications => _english ? "show clean notifications" : "显示清理通知";
+    public string ShowNotifications => _english ? "show cleaning notifications" : "显示清理通知";
 
     /// <summary>Gets the committed-memory switch.</summary>
     public string ShowCommitted => _english ? "show committed" : "显示已提交";
@@ -189,14 +189,14 @@ public sealed class Strings : INotifyPropertyChanged
     public string DetailedMemory => _english ? "detailed memory" : "详细内存信息";
 
     /// <summary>Gets the hotkey switch.</summary>
-    public string EnableHotkey => _english ? "clean hotkey (Ctrl+Alt+M)" : "启用清理热键（Ctrl+Alt+M）";
+    public string EnableHotkey => _english ? "cleaning hotkey (Ctrl+Alt+M)" : "启用清理热键（Ctrl+Alt+M）";
 
     /// <summary>Gets the areas card's title.</summary>
     public string CleanAreas => _english ? "Areas to clean" : "清理区域";
 
     /// <summary>Gets the areas card's hint.</summary>
     public string CleanAreasHint => _english
-        ? "Tick what to clean. The line under each is what it costs."
+        ? "Tick what to clean. The line under each item is what it costs."
         : "勾选要清理的项目。每项下面写的是它的代价。";
 
     /// <summary>Gets the automatic-cleaning card's title.</summary>
@@ -279,7 +279,7 @@ public sealed class Strings : INotifyPropertyChanged
 
     /// <summary>Gets the description of what the program actually does.</summary>
     public string WhatItIs2 => _english
-        ? "MemMop takes the other road: it lays the makeup of memory out in front of you - active, modified, standby, free - lists what is holding it, and lets you decide which part to touch."
+        ? "MemMop takes the other road: it lays out the composition of memory — active, modified, standby, free — lists what is holding it, and lets you decide which part to touch."
         : "MemMop 走另一条路：把内存的构成摊开给你看——活动、已修改、待机、空闲——列出谁在占，然后让你决定动哪一块。";
 
     /// <summary>Gets the promise about costs and measurement.</summary>
@@ -292,7 +292,7 @@ public sealed class Strings : INotifyPropertyChanged
 
     /// <summary>Gets the first verification step.</summary>
     public string HowToCheck1 => _english
-        ? "You do not have to take my word for it. Open Resource Monitor (resmon.exe), Memory tab, and watch the blue Standby band - that is the cache left behind by programs you closed."
+        ? "You do not have to take my word for it. Open Resource Monitor (resmon.exe), Memory tab, and watch the blue Standby band — that is the cache left behind by programs you closed."
         : "不用信我。打开资源监视器（resmon.exe）的「内存」标签页，看蓝色的「待机」——那是已关闭程序的缓存。";
 
     /// <summary>Gets the second verification step.</summary>
@@ -341,7 +341,7 @@ public sealed class Strings : INotifyPropertyChanged
             ("Clear standby cache", "cached files must be read again"),
             ("Low priority standby only", "coldest pages only; exclusive with the entry above"),
             ("Write back modified memory", "waits for pending data to reach the disk"),
-            ("Combine duplicate pages", "identical physical pages merge; nothing deleted"),
+            ("Combine duplicate pages", "identical physical pages merge; nothing is deleted"),
             ("Shrink system cache", "file access may slow down"),
             ("Reconcile registry cache", "reconciles the registry cache; the benefit varies"),
             ("Shrink process working sets", "resident pages move out; programs may stutter"),
