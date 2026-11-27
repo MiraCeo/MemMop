@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>10.0</LangVersion>
+    <AssemblyName>MemMop.Tests</AssemblyName>
+    <RootNamespace>MemMop.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      No test framework package. The suite has to run wherever the work happens, and a runner with no
+      dependencies runs everywhere the project itself does - the same reason the probe is a plain exe.
+      The tests are written against xunit's shape (see Assert.cs), so moving to the real package later
+      is deleting one file.
+    -->
+    <Compile Include="..\..\src\MemMop\Core\**\*.cs" LinkBase="Core" />
+    <Compile Include="..\..\src\MemMop\ViewModel\**\*.cs" LinkBase="ViewModel" />
+  </ItemGroup>
+
+</Project>

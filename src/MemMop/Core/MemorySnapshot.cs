@@ -37,6 +37,22 @@ public sealed class MemorySnapshot
     public bool HasSegments { get; private set; }
 
     /// <summary>
+    /// Builds a snapshot from figures rather than from the kernel. Only the tests call this: the program
+    /// itself always reads through <see cref="Capture"/>, and a second way to make a snapshot would be a
+    /// second thing to keep correct.
+    /// </summary>
+    /// <param name="total">Total physical memory, in bytes.</param>
+    /// <param name="available">Available physical memory, in bytes.</param>
+    /// <param name="standby">Standby pages, in bytes; only used to prove the threshold ignores them.</param>
+    /// <returns>The snapshot.</returns>
+    internal static MemorySnapshot FromFigures(long total, long available, long standby = 0) => new()
+    {
+        Total = total,
+        Available = available,
+        Standby = standby,
+    };
+
+    /// <summary>
     /// Reads the current memory state.
     /// </summary>
     /// <returns>A snapshot; segments are marked unavailable when the kernel reply does not add up.</returns>
