@@ -386,7 +386,7 @@ Release 说明里写了功能、安装方式、**首次运行会看到 SmartScre
 
 3 个被 git 跟踪的 WPF 临时工程已 `git rm`，`.gitignore` 加了 `*_wpftmp.csproj`。
 
-### 13. 已知缺陷：设置页有一个没有文字的复选框（2026-11-28 发现，**未修**）
+### 13. 已修：设置页那个没有文字的复选框（2026-11-28）
 
 设置页「通用设置」第一行左侧那个复选框是**空的**——它本该显示「关闭时最小化到托盘」。
 控件还在、值也对，唯独标签没渲染出来。
@@ -397,11 +397,11 @@ Release 说明里写了功能、安装方式、**首次运行会看到 SmartScre
 Content="{Binding Source={x:Static core:Strings.Current}, Path=CloseToTray}"
 ```
 
-而 `Core/Strings.cs`（`sealed`，95 个属性）**没有 `CloseToTray` 这个属性**。绑定取不到值，
+而 `Core/Strings.cs`（`sealed`，当时 95 个属性）**没有 `CloseToTray` 这个属性**。绑定取不到值，
 `Content` 就留空——不报错、不崩溃、编译也过。全仓其余文本都用 `{c:Text}`（67 个键一个不缺），
 只有这一处写作 `Path=`，所以只有这一处漏了。
 
-修法：`Strings.cs` 补一个属性，中英各一份，例如
+修法（已落地）：`Strings.cs` 补一个属性，中英各一份，例如
 
 ```csharp
 public string CloseToTray => _english ? "minimize to tray on close" : "关闭时最小化到托盘";
@@ -410,6 +410,10 @@ public string CloseToTray => _english ? "minimize to tray on close" : "关闭时
 XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——它会检查两个语言目录有没有空条目。
 
 `Settings.CloseToTray` 本身是好的（默认 `true`、读写正常），坏的只有界面上的**标签**。
+
+修完复核（2026-11-28）：`Strings` 现为 96 个属性；`build.ps1` 0 警告 0 错误、**262.5 KB**（多这一个字符串约 1 KB）；
+中英两张 `settings*.png` 都正常显示「关闭时最小化到托盘 / minimize to tray on close」，英文没被截断；
+`tools/probe` 的 `string catalog` 两项仍是 ok（中英都无空条目）。
 
 ---
 
@@ -469,7 +473,7 @@ CLEANUP.md       早期清理计划，已执行完
 | **`ContextMenuStrip` 的 `Region` 会裁掉边框** | 圆角之后四个角缺一块 | 边框也画成圆角路径 |
 | **git over HTTPS 默认不可用**（2026-11-28） | `git push` / `ls-remote` 报 `schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS (0x8009030E)`。看着像缺凭据，其实是 schannel 后端坏了 | 加 `-c http.sslBackend=openssl`，或 `git config --global http.sslBackend openssl`。否则 §一 的『每次提交都推』一步都走不通 |
 | **本地克隆没有 tag**（2026-11-28） | `git tag` 是空的，但远程 `v0.9.0` 存在（指向 `688ac5f`） | 这个克隆从没 `fetch --tags`，不是发布丢了。补一次 `git fetch --tags` |
-| **沙箱比 §九 原本写的更严**（2026-11-28） | 现在连 PowerShell 直接写 `%LOCALAPPDATA%` 都被拒（`New-Item` 报 PermissionDenied），不只是子进程 | `tools/probe` 的 `log / writes a file` 在沙箱里**必然失败**（16 通过 / 1 失败），只能靠非沙箱环境验 |
+| **`tools/probe` 的日志检查在这台机器上失败**（2026-11-28） | `log / writes a file` 报 `UnauthorizedAccessException`，路径 `%LOCALAPPDATA%\MemMop\memmop.log`。但同一时刻：PowerShell 直接写**成功**，一段同样代码的新建子进程也**成功** | **不是代码缺陷**，是运行环境只拦了探针那个进程，成因未定。所以 probe 在本机固定 **16 通过 / 1 失败**，不要把它当回归 |
 | **`Path=` 绑定字符串会静默失败** | `{Binding Source={x:Static core:Strings.Current}, Path=X}` 里 `X` 不存在时**不报错、不崩**，直接渲染成空白 | 一律用 `{c:Text}` 标记扩展；`Strings` 是 `sealed`，反射路径拼错只有看图才发现（见 §六.13） |
 
 ---
