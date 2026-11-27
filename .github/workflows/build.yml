@@ -41,6 +41,12 @@ jobs:
         shell: pwsh
         run: ./build.ps1
 
+      # Pure logic only: the automatic-clean rules, the two rings, the CSV export and the formatters.
+      # The cleaning syscalls themselves need elevation, so they stay manual.
+      - name: Test
+        shell: pwsh
+        run: dotnet run --project tools/tests -c Release
+
       # Probe deliberately does not touch the cleaning syscalls - those need elevation, which a
       # hosted runner does not have. It covers what does not: the memory snapshot, both languages,
       # the seven areas, the log file and the hotkey defaults.

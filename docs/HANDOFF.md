@@ -19,6 +19,7 @@
 | 形态 | .NET Framework 4.7.2 + WPF，单 exe，产物 **261.5 KB**，无外部依赖 |
 | 版本 | `0.9.0`（`src/MemMop/MemMop.csproj`），构建时自动附加 git sha |
 | 规模 | `src` 下 51 个 `.cs` / `.xaml`，共 **7470 行**（不含 bin/obj） |
+| 测试 | `tools/tests`：41 项纯逻辑，零依赖 runner，`build.ps1` 之后在 CI 里跑 |
 | 许可证 | **GPL v3**（`LICENSE`，原文未改） |
 | 一句话 | 五个页签全部完成，双语 100%，图标、托盘、日志、统计都在；缺安装包和签名 |
 
@@ -103,10 +104,11 @@ pwsh -NoProfile -File build.ps1
 - 本机 SDK 是 **dotnet 10**，能编译 `net472`（.NET Framework 参考程序集已装），不需要 VS。
 - `build.ps1` 用 `$MyInvocation.MyCommand.Path` 定位根目录，**没有硬编码路径**，整个仓库可以搬到任何位置。
 
-### 三个验证工具
+### 四个验证工具
 
 | 工具 | 命令 | 状态 |
 |---|---|---|
+| `tools/tests` | `dotnet run --project tools/tests -c Release` | **可用**。41 项纯逻辑：自动清理规则、两个环形缓冲、CSV 导出、尺寸格式化、滑块档位。零依赖 runner（见 §六.15） |
 | `tools/probe` | `dotnet run --project tools/probe -c Release` | **可用**。检查内存四段是否加得起来、双语目录有没有空条目、七个区域是否齐全、日志能否写出、热键默认值。**不覆盖清理本身**（需要管理员权限） |
 | `tools/shot` | `dotnet build tools/shot/Shot.csproj -c Release` 然后 `tools\shot\bin\Release\net472\Shot.exe <目录>` | **可用**。离屏渲染全部界面到 PNG（21 张，中英双语），并自检没有写注册表 |
 | `tools/measure` | `dotnet run --project tools/measure` | 渲染单个自绘元素并扫像素，报包围盒与偏移 |
@@ -430,6 +432,28 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 
 **没验证过的**：本机跑不了 Actions，这个 workflow 还没真跑过一次，首次 push 后要看第一个 run 的结果。最可能出问题的是 `windows-latest` 缺 **.NET Framework 4.7.2 targeting pack**；真缺的话给 `MemMop.csproj` 加一行 `Microsoft.NETFramework.ReferenceAssemblies`（只用于构建期，不会破坏「单文件无外部依赖」的运行形态）。
 
+### 15. 单测（2026-11-28 新增，`tools/tests`）
+
+41 项，`dotnet run --project tools/tests -c Release`，退出码非 0 即失败；CI 里紧接 `build.ps1` 跑。
+
+**为什么没用 xunit**：这台机器上 `dotnet test` 根本起不来。报「未能从文件 …testadapter.dll 加载扩展」+「没有可用测试」，诊断日志的真因是缺 `Microsoft.Bcl.AsyncInterfaces`；把它加进项目也没用，因为 VSTest 找的是**它自己目录**下那份（见 §九）。与其为一个跑不起来的适配器折腾，不如照 `tools/probe` 的老路子：一个零依赖的 exe。测试按 xunit 的形状写（`Assert.cs` 是垫片），环境允许那天删掉垫片换真包即可。
+
+**覆盖什么**：
+
+| 对象 | 锁住的规则 |
+|---|---|
+| `AutoCleanPolicy` | 自动运行只碰保守四区；间隔边界是 `>=`、`MarkIntervalRun` 会重新计时；阈值是**严格大于**且按「占用」而非「可用」算，**待机缓存不算占用** |
+| `MemoryHistory` | 回绕之后 `[0]` 永远是还在手里的最旧一条；`Tail` 顺序；空/越界 |
+| `CleanHistory` | 倒序、容量、`Clear` 后可再用 |
+| `CleanRecord.TotalFreed` | 负数项不计入，否则一次失败会吃掉别的区域的真实释放 |
+| `Strings.Size` | 1 GB 以下必须是 MB（12 MB 不能显示成 0 GB）；小数点是 Invariant，不跟系统区域走 |
+| `BuildHistoryCsv` | 表头两列（`区域` + `区域ID`）、一行一个「区域 × 清理」、最新的在前、字节是原值、GB 保留三位 |
+| 滑块档位 | `AutoCleanMinutes` / `LowMemoryPercent` ↔ 档位索引 0–4 的映射 |
+
+**验证过它真的会红**：往 `SafeAreas` 里塞一个 `WorkingSet`，正好两条测试失败并打出差异；还原后回到 41 绿。不做这一步的话，"41 项通过"和"41 项什么都没测"看起来是一样的。
+
+**为可测性开了一个口子**：`MemorySnapshot.FromFigures`（`internal`）。阈值边界只能拿构造出来的快照验，否则测的就是这台机器此刻的内存。程序本身仍然只走 `Capture()`。
+
 ---
 
 
@@ -488,7 +512,8 @@ CLEANUP.md       早期清理计划，已执行完
 | **`ContextMenuStrip` 的 `Region` 会裁掉边框** | 圆角之后四个角缺一块 | 边框也画成圆角路径 |
 | **git over HTTPS 默认不可用**（2026-11-28） | `git push` / `ls-remote` 报 `schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS (0x8009030E)`。看着像缺凭据，其实是 schannel 后端坏了 | 加 `-c http.sslBackend=openssl`，或 `git config --global http.sslBackend openssl`。否则 §一 的『每次提交都推』一步都走不通 |
 | **本地克隆没有 tag**（2026-11-28） | `git tag` 是空的，但远程 `v0.9.0` 存在（指向 `688ac5f`） | 这个克隆从没 `fetch --tags`，不是发布丢了。补一次 `git fetch --tags` |
-| **从工作区里启动的 exe 写不了工作区外**（2026-11-28） | `tools/probe` 的 `log / writes a file` 必然失败（`UnauthorizedAccessException`）。但把**同一个 `Probe.exe` 复制到 `%TEMP%` 再跑就是 ok** | **不是代码缺陷**：DSH 沙箱按可执行文件所在位置设限。所以本机 probe 固定 **16/17**，别当回归；**GitHub runner 没有这个限制**，CI 里应当 17/17。`tools/shot` 那句 `can't open file for write !` 也是同一回事——渲染器写临时目录被拒，22 张图照样出 |
+| **从工作区里启动的 exe 写不了工作区外**（2026-11-28） | `tools/probe` 的 `log / writes a file` 必然失败（`UnauthorizedAccessException`）。但把**同一个 `Probe.exe` 复制到 `%TEMP%` 再跑就是 ok** | **不是代码缺陷**：DSH 沙箱按可执行文件所在位置设限。所以本机 probe 固定 **16/17**，别当回归；**GitHub runner 没有这个限制**。`tools/shot` 那句 `can't open file for write !` 也是同一回事——渲染器写临时目录被拒，22 张图照样出 |
+| **`dotnet test` 起不来**（2026-11-28） | `dotnet test` 报「未能从文件 …xunit.runner.visualstudio.testadapter.dll 加载扩展」，随后「没有可用测试」。`--diag` 里的真因是缺 `Microsoft.Bcl.AsyncInterfaces`（SDK 10 的 test platform 要它） | 加进项目也没用——VSTest 找的是**它自己目录**下那份。所以单测用了自带 runner（§六.15）。CI 上不需要 VSTest，`dotnet run` 直接跑 |
 | **`Path=` 绑定字符串会静默失败** | `{Binding Source={x:Static core:Strings.Current}, Path=X}` 里 `X` 不存在时**不报错、不崩**，直接渲染成空白 | 一律用 `{c:Text}` 标记扩展；`Strings` 是 `sealed`，反射路径拼错只有看图才发现（见 §六.13） |
 
 ---
