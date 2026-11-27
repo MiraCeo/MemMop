@@ -170,6 +170,9 @@ public sealed class Strings : INotifyPropertyChanged
     /// <summary>Gets the large text-size option.</summary>
     public string SizeLarge => _english ? "large" : "大";
 
+    /// <summary>Gets the close-to-tray switch.</summary>
+    public string CloseToTray => _english ? "minimize to tray on close" : "关闭时最小化到托盘";
+
     /// <summary>Gets the start-minimized switch.</summary>
     public string StartMinimized => _english ? "start minimized" : "静默启动";
 
