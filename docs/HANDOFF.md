@@ -2,7 +2,8 @@
 
 写给下一个接手的人（或下一个会话的我自己）。目标：**半小时内**知道项目在哪、怎么构建、怎么验证、以及哪些说法已经不成立。
 
-本文件核对时间：**2026-11-07**。下面每一条"实测"都是这一轮跑出来的，不是从旧文档抄的。
+本文件核对时间：**2026-11-07**；**2026-11-28 复核**——构建、探针、截图、git 远程全部重跑，结论见 §九末尾。
+下面每一条"实测"都是某一轮真跑出来的，不是从旧文档抄的。
 
 ---
 
@@ -10,9 +11,9 @@
 
 | 项 | 值 |
 |---|---|
-| 仓库 | `D:\MemMop\MemMop`（分支 `main`，工作区**干净**，HEAD `688ac5f`） |
+| 仓库 | `D:\MemMop\MemMop`（分支 `main`，工作区**干净**，HEAD `52881e6`） |
 | 远程 | `https://github.com/MiraCeo/MemMop.git`（public） |
-| 同步状态 | **已推送，本地领先 0 个提交**；共 126 个提交 |
+| 同步状态 | **已推送，本地领先 0 个提交**；共 127 个提交；`v0.9.0` tag 在远程（本地克隆从未 `fetch --tags`，所以本地 `git tag` 是空的） |
 | 发布 | `v0.9.0`，GitHub Release 带 `MemMop.exe` |
 | 形态 | .NET Framework 4.7.2 + WPF，单 exe，产物 **261.5 KB**，无外部依赖 |
 | 版本 | `0.9.0`（`src/MemMop/MemMop.csproj`），构建时自动附加 git sha |
@@ -32,7 +33,7 @@ src/MemMop/
     NativeMethods.cs       NtSetSystemInformation / EmptyWorkingSet 等 P/Invoke
     MemorySnapshot.cs      四段构成（活动/已修改/待机/空闲）+ 已提交
     IMemoryReclaimer.cs    清理项的统一接口（Try / 名称 / 代价）
-    Reclaimers/*.cs        7 个清理项的实现
+    Reclaimers/*.cs        6 个实现 / 7 个实例（StandbyListReclaimer 建两次：全量与低优先级）
     AutoCleanPolicy.cs     自动清理的"什么时候跑、跑哪些"（纯规则，可单测）
     Settings.cs            HKCU 存储（18 个值）
     AutoStart.cs           登录触发的计划任务（schtasks）
@@ -116,9 +117,9 @@ pwsh -NoProfile -File build.ps1
 ## 四、git 与发布
 
 ```
-HEAD        688ac5f  docs: state the code signing policy signpath asks for
-origin/main 688ac5f  （一致）
-提交总数    126
+HEAD        52881e6  docs: a handoff that describes this project, and the process that produced it
+origin/main 52881e6  （一致）
+提交总数    127
 ```
 
 **已发布 `v0.9.0`**：https://github.com/MiraCeo/MemMop/releases/tag/v0.9.0
@@ -323,7 +324,7 @@ Release 说明里写了功能、安装方式、**首次运行会看到 SmartScre
 
 ### 8. 交付形态
 
-图标仍是系统默认、没有安装包、没有签名、`app.manifest` 已要求 `requireAdministrator`。
+没有安装包、没有签名、`app.manifest` 已要求 `requireAdministrator`。（图标早已不是系统默认，见 §六.7。）
 
 ### 9. 托盘菜单主题化（2026-11-04 已完成，留作记录）
 
@@ -385,6 +386,31 @@ Release 说明里写了功能、安装方式、**首次运行会看到 SmartScre
 
 3 个被 git 跟踪的 WPF 临时工程已 `git rm`，`.gitignore` 加了 `*_wpftmp.csproj`。
 
+### 13. 已知缺陷：设置页有一个没有文字的复选框（2026-11-28 发现，**未修**）
+
+设置页「通用设置」第一行左侧那个复选框是**空的**——它本该显示「关闭时最小化到托盘」。
+控件还在、值也对，唯独标签没渲染出来。
+
+原因：`MainWindow.xaml` 里这一行用的是反射路径绑定
+
+```xaml
+Content="{Binding Source={x:Static core:Strings.Current}, Path=CloseToTray}"
+```
+
+而 `Core/Strings.cs`（`sealed`，95 个属性）**没有 `CloseToTray` 这个属性**。绑定取不到值，
+`Content` 就留空——不报错、不崩溃、编译也过。全仓其余文本都用 `{c:Text}`（67 个键一个不缺），
+只有这一处写作 `Path=`，所以只有这一处漏了。
+
+修法：`Strings.cs` 补一个属性，中英各一份，例如
+
+```csharp
+public string CloseToTray => _english ? "minimize to tray on close" : "关闭时最小化到托盘";
+```
+
+XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——它会检查两个语言目录有没有空条目。
+
+`Settings.CloseToTray` 本身是好的（默认 `true`、读写正常），坏的只有界面上的**标签**。
+
 ---
 
 
@@ -395,7 +421,7 @@ Release 说明里写了功能、安装方式、**首次运行会看到 SmartScre
 | 文件 | 内容 | 可信度 |
 |---|---|---|
 | `README.md` | 项目介绍、功能、构建、验证、许可证 | **可信**（2026-11-07 重写） |
-| `docs/SPEC.md` | 产品规格：界面结构、设置与默认值、行为规则、指标口径 | 可信，但**界面结构一节落后于实现**（还是四个页签） |
+| `docs/SPEC.md` | 产品规格：界面结构、设置与默认值、行为规则、指标口径 | **可信**（2026-11-28 按实现重写了 §2：五个页签、补统计页、清理区域在设置页、阈值改为正向） |
 | `docs/MEMORY-API.md` | 每个内存区域用什么系统调用、代价、已知坑 | 可信 |
 | `docs/PROVENANCE.md` | 来源记录 | 可信 |
 | `docs/EDITING.md` | 修改纪律与验证流程 | 可信 |
@@ -441,6 +467,10 @@ CLEANUP.md       早期清理计划，已执行完
 | **截图工具编译了应用的 XAML** | 改了 XAML 不重建截图工具，渲染的是旧界面 | `build.ps1` 已经会一起构建 |
 | **`VerticalAlignment="Stretch"` 在 StackPanel 里无效** | 子元素拿不到剩余高度 | 换成 `Grid` + `Height="*"` 的行 |
 | **`ContextMenuStrip` 的 `Region` 会裁掉边框** | 圆角之后四个角缺一块 | 边框也画成圆角路径 |
+| **git over HTTPS 默认不可用**（2026-11-28） | `git push` / `ls-remote` 报 `schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS (0x8009030E)`。看着像缺凭据，其实是 schannel 后端坏了 | 加 `-c http.sslBackend=openssl`，或 `git config --global http.sslBackend openssl`。否则 §一 的『每次提交都推』一步都走不通 |
+| **本地克隆没有 tag**（2026-11-28） | `git tag` 是空的，但远程 `v0.9.0` 存在（指向 `688ac5f`） | 这个克隆从没 `fetch --tags`，不是发布丢了。补一次 `git fetch --tags` |
+| **沙箱比 §九 原本写的更严**（2026-11-28） | 现在连 PowerShell 直接写 `%LOCALAPPDATA%` 都被拒（`New-Item` 报 PermissionDenied），不只是子进程 | `tools/probe` 的 `log / writes a file` 在沙箱里**必然失败**（16 通过 / 1 失败），只能靠非沙箱环境验 |
+| **`Path=` 绑定字符串会静默失败** | `{Binding Source={x:Static core:Strings.Current}, Path=X}` 里 `X` 不存在时**不报错、不崩**，直接渲染成空白 | 一律用 `{c:Text}` 标记扩展；`Strings` 是 `sealed`，反射路径拼错只有看图才发现（见 §六.13） |
 
 ---
 
