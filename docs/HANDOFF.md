@@ -430,7 +430,12 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 - probe 在本机会固定 16/17（见 §九：沙箱按可执行文件所在位置拦截），**CI 里不是这样**，所以 `Verify` 是真 gate。看到本机失败就去注释它，等于把门拆了
 - 版本号里的 git sha 由 SDK 的 SourceLink 逻辑自己取 `HEAD`，浅克隆就够，不需要 `fetch-depth: 0`
 
-**没验证过的**：本机跑不了 Actions，这个 workflow 还没真跑过一次，首次 push 后要看第一个 run 的结果。最可能出问题的是 `windows-latest` 缺 **.NET Framework 4.7.2 targeting pack**；真缺的话给 `MemMop.csproj` 加一行 `Microsoft.NETFramework.ReferenceAssemblies`（只用于构建期，不会破坏「单文件无外部依赖」的运行形态）。
+**跑过了（2026-11-28）**：build #1（`307d46d`）**43 秒绿**，build #2（`91ed00b`，多了 `Test` 一步）**1 分 3 秒绿**。由此确认两件原本只是推测的事：
+
+- `windows-latest` **自带 .NET Framework 4.7.2 targeting pack** —— 那个 `Microsoft.NETFramework.ReferenceAssemblies` 兜底用不上，别急着加
+- `probe` 在 runner 上是**全绿**的，也就是说 §九 那条「从工作区启动的 exe 写不了工作区外」确实是本机沙箱的毛病，不是代码的
+
+**还没做的**：没有任何东西强制「0 警告」（见上面第一条）；也没有 tag 触发的 release 附件——`v0.9.0` 的 exe 仍是手工传的。
 
 ### 15. 单测（2026-11-28 新增，`tools/tests`）
 
@@ -512,7 +517,7 @@ CLEANUP.md       早期清理计划，已执行完
 | **`ContextMenuStrip` 的 `Region` 会裁掉边框** | 圆角之后四个角缺一块 | 边框也画成圆角路径 |
 | **git over HTTPS 默认不可用**（2026-11-28） | `git push` / `ls-remote` 报 `schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS (0x8009030E)`。看着像缺凭据，其实是 schannel 后端坏了 | 加 `-c http.sslBackend=openssl`，或 `git config --global http.sslBackend openssl`。否则 §一 的『每次提交都推』一步都走不通 |
 | **本地克隆没有 tag**（2026-11-28） | `git tag` 是空的，但远程 `v0.9.0` 存在（指向 `688ac5f`） | 这个克隆从没 `fetch --tags`，不是发布丢了。补一次 `git fetch --tags` |
-| **从工作区里启动的 exe 写不了工作区外**（2026-11-28） | `tools/probe` 的 `log / writes a file` 必然失败（`UnauthorizedAccessException`）。但把**同一个 `Probe.exe` 复制到 `%TEMP%` 再跑就是 ok** | **不是代码缺陷**：DSH 沙箱按可执行文件所在位置设限。所以本机 probe 固定 **16/17**，别当回归；**GitHub runner 没有这个限制**。`tools/shot` 那句 `can't open file for write !` 也是同一回事——渲染器写临时目录被拒，22 张图照样出 |
+| **从工作区里启动的 exe 写不了工作区外**（2026-11-28） | `tools/probe` 的 `log / writes a file` 必然失败（`UnauthorizedAccessException`）。但把**同一个 `Probe.exe` 复制到 `%TEMP%` 再跑就是 ok** | **不是代码缺陷**：DSH 沙箱按可执行文件所在位置设限。所以本机 probe 固定 **16/17**，别当回归；**GitHub runner 没有这个限制**（2026-11-28 已在 CI 上确认：probe 全绿）。`tools/shot` 那句 `can't open file for write !` 也是同一回事——渲染器写临时目录被拒，22 张图照样出 |
 | **`dotnet test` 起不来**（2026-11-28） | `dotnet test` 报「未能从文件 …xunit.runner.visualstudio.testadapter.dll 加载扩展」，随后「没有可用测试」。`--diag` 里的真因是缺 `Microsoft.Bcl.AsyncInterfaces`（SDK 10 的 test platform 要它） | 加进项目也没用——VSTest 找的是**它自己目录**下那份。所以单测用了自带 runner（§六.15）。CI 上不需要 VSTest，`dotnet run` 直接跑 |
 | **`Path=` 绑定字符串会静默失败** | `{Binding Source={x:Static core:Strings.Current}, Path=X}` 里 `X` 不存在时**不报错、不崩**，直接渲染成空白 | 一律用 `{c:Text}` 标记扩展；`Strings` 是 `sealed`，反射路径拼错只有看图才发现（见 §六.13） |
 
