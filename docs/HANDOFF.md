@@ -19,7 +19,7 @@
 | 形态 | .NET Framework 4.7.2 + WPF，单 exe，产物 **261.5 KB**，无外部依赖 |
 | 版本 | `0.9.0`（`src/MemMop/MemMop.csproj`），构建时自动附加 git sha |
 | 规模 | `src` 下 51 个 `.cs` / `.xaml`，共 **7470 行**（不含 bin/obj） |
-| 测试 | `tools/tests`：41 项纯逻辑，零依赖 runner，`build.ps1` 之后在 CI 里跑 |
+| 测试 | `tools/tests`：51 项纯逻辑，零依赖 runner，`build.ps1` 之后在 CI 里跑 |
 | 许可证 | **GPL v3**（`LICENSE`，原文未改） |
 | 一句话 | 五个页签全部完成，双语 100%，图标、托盘、日志、统计都在；缺安装包和签名 |
 
@@ -108,7 +108,7 @@ pwsh -NoProfile -File build.ps1
 
 | 工具 | 命令 | 状态 |
 |---|---|---|
-| `tools/tests` | `dotnet run --project tools/tests -c Release` | **可用**。41 项纯逻辑：自动清理规则、两个环形缓冲、CSV 导出、尺寸格式化、滑块档位。零依赖 runner（见 §六.15） |
+| `tools/tests` | `dotnet run --project tools/tests -c Release` | **可用**。51 项纯逻辑：自动清理规则、两个环形缓冲、CSV 导出、尺寸格式化、滑块档位、图表分桶。零依赖 runner（见 §六.15） |
 | `tools/probe` | `dotnet run --project tools/probe -c Release` | **可用**。检查内存四段是否加得起来、双语目录有没有空条目、七个区域是否齐全、日志能否写出、热键默认值。**不覆盖清理本身**（需要管理员权限） |
 | `tools/shot` | `dotnet build tools/shot/Shot.csproj -c Release` 然后 `tools\shot\bin\Release\net472\Shot.exe <目录>` | **可用**。离屏渲染全部界面到 PNG（21 张，中英双语），并自检没有写注册表 |
 | `tools/measure` | `dotnet run --project tools/measure` | 渲染单个自绘元素并扫像素，报包围盒与偏移 |
@@ -439,7 +439,7 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 
 ### 15. 单测（2026-11-28 新增，`tools/tests`）
 
-41 项，`dotnet run --project tools/tests -c Release`，退出码非 0 即失败；CI 里紧接 `build.ps1` 跑。
+51 项，`dotnet run --project tools/tests -c Release`，退出码非 0 即失败；CI 里紧接 `build.ps1` 跑。
 
 **为什么没用 xunit**：这台机器上 `dotnet test` 根本起不来。报「未能从文件 …testadapter.dll 加载扩展」+「没有可用测试」，诊断日志的真因是缺 `Microsoft.Bcl.AsyncInterfaces`；把它加进项目也没用，因为 VSTest 找的是**它自己目录**下那份（见 §九）。与其为一个跑不起来的适配器折腾，不如照 `tools/probe` 的老路子：一个零依赖的 exe。测试按 xunit 的形状写（`Assert.cs` 是垫片），环境允许那天删掉垫片换真包即可。
 
@@ -454,8 +454,22 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 | `Strings.Size` | 1 GB 以下必须是 MB（12 MB 不能显示成 0 GB）；小数点是 Invariant，不跟系统区域走 |
 | `BuildHistoryCsv` | 表头两列（`区域` + `区域ID`）、一行一个「区域 × 清理」、最新的在前、字节是原值、GB 保留三位 |
 | 滑块档位 | `AutoCleanMinutes` / `LowMemoryPercent` ↔ 档位索引 0–4 的映射 |
+| 图表分桶（`RefreshChart`） | **摆动超过 1.5% 的桶取极值而不是均值**——6% 的清理不能被画成 3%；回落取谷、上升取峰、原地折返取离均值更远的一侧；空桶沿用前值、不砸零；不足两桶不画线；`ChartMaximum` 取最新读数、`ChartSpanSeconds` = 桶数 × 桶宽 |
 
-**验证过它真的会红**：往 `SafeAreas` 里塞一个 `WorkingSet`，正好两条测试失败并打出差异；还原后回到 41 绿。不做这一步的话，"41 项通过"和"41 项什么都没测"看起来是一样的。
+**验证过它真的会红**：两次变异，各由**正好该红的那几条**抓住——
+
+| 注入的错 | 谁抓住 |
+|---|---|
+| `SafeAreas` 里塞一个 `WorkingSet` | 2 条（保守四区的集合与筛选） |
+| `SwingPercent` 改成 1000（所有桶退回均值） | 3 条（回落 / 上升 / 折返） |
+
+不做这两步的话，"51 项通过"和"51 项什么都没测"看起来是一样的。第二次变异还暴露出**我第一版测试是假的**：两次 `Fill` 之间留了 3 秒空档，跃变被切到两个桶里，每桶只见到一种值，均值天然等于极值——注入 bug 后照样绿。改成让跃变落在**桶内部**（`FillWithStep`）才真正测到那条规则。
+
+**图表测试的两条约束**（写之前不知道会踩）：
+
+- `ChartValues` 里是**已用字节数**，不是百分比；控件拿 `ChartMaximum` 归一化，所以"线的高度 = 占用率"是控件算出来的
+- 桶值会 `(long)` 截断，80 GB 的桶可能回来是少一个字节，所以断言留了 1 MB 容差
+- `RefreshChart` 自己读时钟，所以样例一律从**半个桶**的位置开始，避免毫秒级漂移把读数推进相邻桶
 
 **为可测性开了一个口子**：`MemorySnapshot.FromFigures`（`internal`）。阈值边界只能拿构造出来的快照验，否则测的就是这台机器此刻的内存。程序本身仍然只走 `Capture()`。
 
