@@ -46,6 +46,15 @@ public static class Assert
             throw new AssertionException("expected true, got false");
     }
 
+    /// <summary>Fails when the condition is false, naming the rule it was checking.</summary>
+    /// <param name="condition">The condition.</param>
+    /// <param name="message">What the condition means, for the failure output.</param>
+    public static void True(bool condition, string message)
+    {
+        if (!condition)
+            throw new AssertionException(message);
+    }
+
     /// <summary>Fails when the condition is true.</summary>
     /// <param name="condition">The condition.</param>
     public static void False(bool condition)
