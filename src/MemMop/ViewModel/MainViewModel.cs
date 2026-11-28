@@ -12,7 +12,7 @@ public sealed class MainViewModel : ObservableObject
 {
     private readonly CleaningEngine _engine;
     private readonly AutoCleanPolicy _policy = new();
-    private readonly IMemoryReclaimer[] AllReclaimers;
+    internal readonly IMemoryReclaimer[] AllReclaimers;
     private bool _isBusy;
     private string? _summary;
     private string _physicalText = string.Empty;
@@ -1300,21 +1300,10 @@ public sealed class MainViewModel : ObservableObject
 
             RecordResults(automatic: false, DateTime.Now - started, results);
 
-            var released = results.Where(r => r.Result.Succeeded).Sum(r => Math.Max(0, r.Result.FreedBytes));
-            var failed = results.Count(r => !r.Result.Succeeded);
-
             LastCleanAt = DateTime.Now;
             Raise(nameof(LastCleanText));
 
-            Summary = failed > 0
-                ? Strings.Current.PartialRun(selected.Count - failed, failed)
-                : released > 0
-                    ? Strings.Current.FreedThisRun(released)
-                    : Strings.Current.NothingMeasured;
-
-            // after the summary, never before: the balloon is handed this string as it is right now, so
-            // firing first tells the user "cleaning…" instead of what the run actually did
-            CleanCompleted?.Invoke(Summary);
+            Complete(selected.Count, results);
         }
         catch (Exception exception)
         {
@@ -1328,5 +1317,37 @@ public sealed class MainViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Turns a finished run into the one line the user reads. Kept apart from the run itself so the wording
+    /// can be checked without touching a single syscall.
+    /// </summary>
+    /// <param name="selected">How many areas were asked for.</param>
+    /// <param name="results">What each area reported.</param>
+    /// <returns>The summary line.</returns>
+    internal static string BuildSummary(int selected, IReadOnlyList<(string Name, ReclaimResult Result)> results)
+    {
+        var released = results.Where(r => r.Result.Succeeded).Sum(r => Math.Max(0, r.Result.FreedBytes));
+        var failed = results.Count(r => !r.Result.Succeeded);
+
+        return failed > 0
+            ? Strings.Current.PartialRun(selected - failed, failed)
+            : released > 0
+                ? Strings.Current.FreedThisRun(released)
+                : Strings.Current.NothingMeasured;
+    }
+
+    /// <summary>
+    /// Publishes a finished run: the summary first, the event second. The event hands the caller the string
+    /// as it stands at that moment, so announcing before writing is exactly how the balloon ends up saying
+    /// "cleaning…" - the two steps live together here so they cannot drift apart again.
+    /// </summary>
+    /// <param name="selected">How many areas were asked for.</param>
+    /// <param name="results">What each area reported.</param>
+    internal void Complete(int selected, IReadOnlyList<(string Name, ReclaimResult Result)> results)
+    {
+        Summary = BuildSummary(selected, results);
+        CleanCompleted?.Invoke(Summary);
     }
 }

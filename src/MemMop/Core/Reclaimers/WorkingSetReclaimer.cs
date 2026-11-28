@@ -29,6 +29,23 @@ public sealed class WorkingSetReclaimer : IMemoryReclaimer
     /// <inheritdoc/>
     public string Name => "WorkingSet";
 
+    /// <summary>
+    /// Gets the names this reclaimer would skip right now. Only the tests read it; the trimmer asks the same
+    /// source on every run, which is what keeps the whitelist page and the trimmer talking about one list.
+    /// </summary>
+    internal IReadOnlyCollection<string> ExcludedNow => _excluded();
+
+    /// <summary>
+    /// Decides whether one process is on the list. The comparison ignores case, because Windows reports a
+    /// name in whatever case the executable happened to use, and it matches the whole name: no ".exe" is
+    /// stripped and no prefix is accepted, since either would start matching names the user never typed.
+    /// </summary>
+    /// <param name="processName">The name Windows reports.</param>
+    /// <param name="excluded">The names to leave alone.</param>
+    /// <returns><c>true</c> when the process must be left alone.</returns>
+    internal static bool IsExcluded(string processName, IReadOnlyCollection<string> excluded) =>
+        excluded.Contains(processName, StringComparer.OrdinalIgnoreCase);
+
     /// <inheritdoc/>
     public ReclaimResult Reclaim()
     {
@@ -43,7 +60,7 @@ public sealed class WorkingSetReclaimer : IMemoryReclaimer
         {
             try
             {
-                if (excluded.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase))
+                if (IsExcluded(process.ProcessName, excluded))
                     continue;
 
                 if (!NativeMethods.EmptyWorkingSet(process.Handle))

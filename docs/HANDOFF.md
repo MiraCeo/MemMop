@@ -19,7 +19,7 @@
 | 形态 | .NET Framework 4.7.2 + WPF，单 exe，产物 **261.5 KB**，无外部依赖 |
 | 版本 | `0.9.0`（`src/MemMop/MemMop.csproj`），构建时自动附加 git sha |
 | 规模 | `src` 下 51 个 `.cs` / `.xaml`，共 **7470 行**（不含 bin/obj） |
-| 测试 | `tools/tests`：51 项纯逻辑，零依赖 runner，`build.ps1` 之后在 CI 里跑 |
+| 测试 | `tools/tests`：60 项纯逻辑，零依赖 runner，`build.ps1` 之后在 CI 里跑 |
 | 许可证 | **GPL v3**（`LICENSE`，原文未改） |
 | 一句话 | 五个页签全部完成，双语 100%，图标、托盘、日志、统计都在；缺安装包和签名 |
 
@@ -108,7 +108,7 @@ pwsh -NoProfile -File build.ps1
 
 | 工具 | 命令 | 状态 |
 |---|---|---|
-| `tools/tests` | `dotnet run --project tools/tests -c Release` | **可用**。51 项纯逻辑：自动清理规则、两个环形缓冲、CSV 导出、尺寸格式化、滑块档位、图表分桶。零依赖 runner（见 §六.15） |
+| `tools/tests` | `dotnet run --project tools/tests -c Release` | **可用**。60 项纯逻辑：自动清理规则、两个环形缓冲、CSV 导出、尺寸格式化、滑块档位、图表分桶、白名单接线与清理汇报。零依赖 runner（见 §六.15） |
 | `tools/probe` | `dotnet run --project tools/probe -c Release` | **可用**。检查内存四段是否加得起来、双语目录有没有空条目、七个区域是否齐全、日志能否写出、热键默认值。**不覆盖清理本身**（需要管理员权限） |
 | `tools/shot` | `dotnet build tools/shot/Shot.csproj -c Release` 然后 `tools\shot\bin\Release\net472\Shot.exe <目录>` | **可用**。离屏渲染全部界面到 PNG（21 张，中英双语），并自检没有写注册表 |
 | `tools/measure` | `dotnet run --project tools/measure` | 渲染单个自绘元素并扫像素，报包围盒与偏移 |
@@ -439,7 +439,7 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 
 ### 15. 单测（2026-11-28 新增，`tools/tests`）
 
-51 项，`dotnet run --project tools/tests -c Release`，退出码非 0 即失败；CI 里紧接 `build.ps1` 跑。
+60 项，`dotnet run --project tools/tests -c Release`，退出码非 0 即失败；CI 里紧接 `build.ps1` 跑。
 
 **为什么没用 xunit**：这台机器上 `dotnet test` 根本起不来。报「未能从文件 …testadapter.dll 加载扩展」+「没有可用测试」，诊断日志的真因是缺 `Microsoft.Bcl.AsyncInterfaces`；把它加进项目也没用，因为 VSTest 找的是**它自己目录**下那份（见 §九）。与其为一个跑不起来的适配器折腾，不如照 `tools/probe` 的老路子：一个零依赖的 exe。测试按 xunit 的形状写（`Assert.cs` 是垫片），环境允许那天删掉垫片换真包即可。
 
@@ -455,6 +455,8 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 | `BuildHistoryCsv` | 表头两列（`区域` + `区域ID`）、一行一个「区域 × 清理」、最新的在前、字节是原值、GB 保留三位 |
 | 滑块档位 | `AutoCleanMinutes` / `LowMemoryPercent` ↔ 档位索引 0–4 的映射 |
 | 图表分桶（`RefreshChart`） | **摆动超过 1.5% 的桶取极值而不是均值**——6% 的清理不能被画成 3%；回落取谷、上升取峰、原地折返取离均值更远的一侧；空桶沿用前值、不砸零；不足两桶不画线；`ChartMaximum` 取最新读数、`ChartSpanSeconds` = 桶数 × 桶宽 |
+| 白名单接线 | 修剪器读到的是**设置里的实时名单**，不是启动快照；大小写不敏感；整名匹配（不剥 `.exe`、不接受前缀） |
+| 清理汇报 | `BuildSummary` 四种形态（有释放 / 有失败 / 无释放 / 负值不计入）；`Complete` **先写 `Summary` 再发事件**，通知不能报「清理中…」 |
 
 **验证过它真的会红**：两次变异，各由**正好该红的那几条**抓住——
 
@@ -462,8 +464,10 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 |---|---|
 | `SafeAreas` 里塞一个 `WorkingSet` | 2 条（保守四区的集合与筛选） |
 | `SwingPercent` 改成 1000（所有桶退回均值） | 3 条（回落 / 上升 / 折返） |
+| `new WorkingSetReclaimer()` 不带名单（回到原 bug） | 1 条（白名单接线） |
+| `Complete` 里先发通知后写结果（回到原 bug） | 1 条（通知带的是旧摘要） |
 
-不做这两步的话，"51 项通过"和"51 项什么都没测"看起来是一样的。第二次变异还暴露出**我第一版测试是假的**：两次 `Fill` 之间留了 3 秒空档，跃变被切到两个桶里，每桶只见到一种值，均值天然等于极值——注入 bug 后照样绿。改成让跃变落在**桶内部**（`FillWithStep`）才真正测到那条规则。
+不做这些的话，"60 项通过"和"60 项什么都没测"看起来是一样的。那个摆动阈值变异还暴露出**我第一版图表测试是假的**：两次 `Fill` 之间留了 3 秒空档，跃变被切到两个桶里，每桶只见到一种值，均值天然等于极值——注入 bug 后照样绿。改成让跃变落在**桶内部**（`FillWithStep`）才真正测到那条规则。
 
 **图表测试的两条约束**（写之前不知道会踩）：
 
@@ -493,7 +497,13 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 
 **核过且成立的**（别再怀疑）：§3 九个默认值全对；§4.1 关闭→托盘 + 气泡只弹一次 + 静默启动弹同一条；§4.2 忽略大小写、不做归一化；§4.4 `≤ 0` 写「无变化」；§5 专用工作集（`PROCESS_MEMORY_COUNTERS_EX2.PrivateWorkingSet`）与「不含共享页」标注；**§6 七条代价说明全在 16–18 字，正落在 10–18 的要求里**；§7 `requireAdministrator` 与 `schtasks /SC ONLOGON /RL HIGHEST`；§10 分层（`DllImport` 只出现在 `NativeMethods` 和 `HotkeyService`；`CleaningEngine.Run(areas)` 不知道手动/自动）。
 
-**这两个 bug 没有测试覆盖**：都要真进程、真清理才能触发。要补的话，方向是把「名字是否被排除」抽成一个纯判定，再断言调用方喂的是实时名单。
+**回归保护（同日补上）**：这两个 bug 当初都没法测，因为它们要真进程、真清理。`CleanRunReportingTests` 9 条把断点挪到了能断言的位置：
+
+- `WorkingSetReclaimer.IsExcluded(name, list)` 抽成纯判定：大小写、整名匹配、空名单
+- `MainViewModel.AllReclaimers` 与 `WorkingSetReclaimer.ExcludedNow` 改成 `internal`（测试工程把源码编进同一程序集，所以不扩大公开 API），于是「名单是不是实时读的」可以被断言 —— 这正好是原 bug
+- 清理汇报拆成 `BuildSummary(selected, results)`（纯函数，四种文案形态）与 `Complete(...)`（写 `Summary` 再发事件，两步骤锁在同一个方法里，无法再拆散）
+
+**踩到的坑**：用 `Copy-Item` 备份还原源码时会把文件时间戳一起还原成旧值，MSBuild 认为不用重编，于是继续跑**变异后的旧二进制**，报出来的失败是假的。还原后必须 `dotnet build --no-incremental`（或 touch 文件）再跑。
 
 ---
 
