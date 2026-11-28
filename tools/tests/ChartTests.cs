@@ -176,7 +176,8 @@ public sealed class ChartTests
 
     /// <summary>
     /// A line needs two buckets to have a slope, so one bucket of readings is reported as no series. That is
-    /// what the chart shows for the first seconds after the program starts.
+    /// what the chart shows for the first seconds after the program starts - and "no series" has to hide the
+    /// chart, not merely leave it blank, or the window shows an empty plot where the "sampling" note belongs.
     /// </summary>
     [Fact]
     public void OneBucketOfReadingsIsNotEnoughToDraw()
@@ -188,6 +189,7 @@ public sealed class ChartTests
         Add(vm, now.AddSeconds(-1), 80);
 
         Assert.Equal(string.Empty, vm.ChartValues);
+        Assert.False(vm.HasChartData);
     }
 
     /// <summary>
