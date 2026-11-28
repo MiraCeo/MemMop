@@ -34,7 +34,7 @@ public sealed class MainViewModel : ObservableObject
             new CombinedPageListReclaimer(),
             new SystemFileCacheReclaimer(),
             new RegistryCacheReclaimer(),
-            new WorkingSetReclaimer(),
+            new WorkingSetReclaimer(() => Settings.ExcludedProcesses),
         };
 
         _engine = new CleaningEngine(reclaimers);
@@ -291,8 +291,12 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Gets a value indicating whether there are enough readings to draw a line.</summary>
-    public bool HasChartData => _memory.Count >= 2;
+    /// <summary>
+    /// Gets a value indicating whether there is a line to draw. It asks the series rather than the reading
+    /// count: two readings can land in the same bucket, which leaves nothing to plot, and the window would
+    /// then hide the "sampling" note in favour of an empty plot.
+    /// </summary>
+    public bool HasChartData => ChartValues.Length != 0;
 
     /// <summary>Gets or sets which window the chart covers: 5 minutes, 15 minutes, or the whole hour.</summary>
     public int ChartWindowIndex
@@ -1302,13 +1306,15 @@ public sealed class MainViewModel : ObservableObject
             LastCleanAt = DateTime.Now;
             Raise(nameof(LastCleanText));
 
-            CleanCompleted?.Invoke(Summary);
-
             Summary = failed > 0
                 ? Strings.Current.PartialRun(selected.Count - failed, failed)
                 : released > 0
                     ? Strings.Current.FreedThisRun(released)
                     : Strings.Current.NothingMeasured;
+
+            // after the summary, never before: the balloon is handed this string as it is right now, so
+            // firing first tells the user "cleaning…" instead of what the run actually did
+            CleanCompleted?.Invoke(Summary);
         }
         catch (Exception exception)
         {
