@@ -39,7 +39,18 @@ jobs:
 
       - name: Build
         shell: pwsh
-        run: ./build.ps1
+        run: |
+          # *>&1 folds Write-Host into the pipeline as well. Without it the banner never reaches
+          # Tee-Object, the log looks empty, and scanning it would prove nothing.
+          ./build.ps1 *>&1 | Tee-Object -FilePath build.log
+
+          # dotnet treats a warning as advisory; this project treats it as a regression. It has sat at zero
+          # warnings for its whole life, and a new one arriving unnoticed is exactly what this step is for.
+          $warnings = Select-String -Path build.log -Pattern ': warning ' -SimpleMatch
+          if ($warnings) {
+            $warnings | ForEach-Object { Write-Host $_.Line }
+            throw "$($warnings.Count) warning(s) in the build"
+          }
 
       # Pure logic only: the automatic-clean rules, the two rings, the CSV export and the formatters.
       # The cleaning syscalls themselves need elevation, so they stay manual.

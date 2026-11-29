@@ -426,7 +426,7 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 
 **三个坑**：
 
-- `build.ps1` 里的输出走 `Write-Host`（information 流），`Tee-Object` 抓不到 —— 所以**没有**做「扫日志里有 warning 就失败」这一步。**别以为 CI 在强制 0 警告**，那仍然靠人
+- `build.ps1` 里的 banner 走 `Write-Host`（information 流），`Tee-Object` 默认抓不到。**要加 `*>&1`**：`./build.ps1 *>&1 | Tee-Object -FilePath build.log` 才能连 banner 一起落盘（2026-11-28 补的 0 警告 gate 就依赖这个，扫的是 `': warning '`）
 - probe 在本机会固定 16/17（见 §九：沙箱按可执行文件所在位置拦截），**CI 里不是这样**，所以 `Verify` 是真 gate。看到本机失败就去注释它，等于把门拆了
 - 版本号里的 git sha 由 SDK 的 SourceLink 逻辑自己取 `HEAD`，浅克隆就够，不需要 `fetch-depth: 0`
 
@@ -435,7 +435,9 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 - `windows-latest` **自带 .NET Framework 4.7.2 targeting pack** —— 那个 `Microsoft.NETFramework.ReferenceAssemblies` 兜底用不上，别急着加
 - `probe` 在 runner 上是**全绿**的，也就是说 §九 那条「从工作区启动的 exe 写不了工作区外」确实是本机沙箱的毛病，不是代码的
 
-**还没做的**：没有任何东西强制「0 警告」（见上面第一条）；也没有 tag 触发的 release 附件——`v0.9.0` 的 exe 仍是手工传的。
+**0 警告现在是被机器守着的（2026-11-28 补）**：`Build` 步骤把输出带 banner 一起扫，出现任何 `: warning ` 就 `throw`。正例（干净构建 → 退出 0）与负例（注入 `#warning` → 被拦下）都验过。
+
+**还没做的**：没有 tag 触发的 release 附件——`v0.9.0` 的 exe 仍是手工传的。
 
 ### 15. 单测（2026-11-28 新增，`tools/tests`）
 
@@ -514,7 +516,7 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 
 | 文件 | 内容 | 可信度 |
 |---|---|---|
-| `README.md` | 项目介绍、功能、构建、验证、许可证 | **可信**（2026-11-07 重写） |
+| `README.md` | 项目介绍、功能、构建、验证、许可证 | **可信**（2026-11-28 更新：CI 徽章、60 项测试、263 KB、七个开关） |
 | `docs/SPEC.md` | 产品规格：界面结构、设置与默认值、行为规则、指标口径 | **可信**（2026-11-28 对照实现核过 §2–§7：重写界面结构、通知改单行、版本与交付物命名更正，未实现的条目已标注） |
 | `docs/MEMORY-API.md` | 每个内存区域用什么系统调用、代价、已知坑 | 可信 |
 | `docs/PROVENANCE.md` | 来源记录 | 可信 |
