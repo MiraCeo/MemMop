@@ -11,7 +11,7 @@
 | 底层 API 知识（MEMORY-API.md） | **公开资料** | NtDoc、Microsoft Learn、phnt 头文件 |
 | 内存区域的划分方式 | **参考** WMC / Mem Reduct | 属于事实层面（哪些系统调用存在） |
 | 代码实现 | **从零编写** | 每个文件的首次提交即为其来源记录 |
-| 进程表的扫帚图标 | **Font Awesome Free 6.7.2**，`solid/broom.svg` | 图标 **CC BY 4.0**（https://fontawesome.com/license/free），Copyright 2024 Fonticons, Inc.。路径原样嵌入 `MainWindow.xaml` 的 `Path.Data`，未做形变；只去掉了它的描边、改由主题色填充 |
+| 进程表的扫帚图标 | **原创**（参考多家图标的构图） | 看过 Font Awesome `solid/broom`、Phosphor `broom`、Lucide `broom` 三家的构图，**没有采用任何一家的路径** —— 它们在 16px 下分别糊成"刷子"和"色块"。最终自绘：长柄 + 实心刷头、远端切两个缺口成三股。几何写死在 `MainWindow.xaml` 的 `Path.Data` 里 |
 
 ## 关于参考项目
 
