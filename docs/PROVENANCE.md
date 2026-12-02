@@ -11,6 +11,7 @@
 | 底层 API 知识（MEMORY-API.md） | **公开资料** | NtDoc、Microsoft Learn、phnt 头文件 |
 | 内存区域的划分方式 | **参考** WMC / Mem Reduct | 属于事实层面（哪些系统调用存在） |
 | 代码实现 | **从零编写** | 每个文件的首次提交即为其来源记录 |
+| 进程表的扫帚图标 | **Font Awesome Free 6.7.2**，`solid/broom.svg` | 图标 **CC BY 4.0**（https://fontawesome.com/license/free），Copyright 2024 Fonticons, Inc.。路径原样嵌入 `MainWindow.xaml` 的 `Path.Data`，未做形变；只去掉了它的描边、改由主题色填充 |
 
 ## 关于参考项目
 

@@ -111,6 +111,10 @@ public partial class App : Application
     /// <inheritdoc/>
     protected override void OnExit(ExitEventArgs e)
     {
+        // the log had a "started" and no counterpart, so "did it actually quit?" could only be answered by
+        // opening Task Manager; a clean exit now leaves a line behind
+        Log.Info("stopped");
+
         Settings.Save();
         _autoCleanTimer?.Stop();
         _tray?.Dispose();

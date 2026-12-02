@@ -39,13 +39,21 @@ public sealed class ProcessUsage
     public bool ShowInstances => Instances > 1;
 
     /// <summary>
-    /// Gets the share of physical memory this name holds, as "1.2%"; blank when the total is unknown. One
-    /// decimal, because against a 32 GB machine every process in the list rounds to 0 or 1 percent and the
-    /// column would say nothing.
+    /// Gets the share of physical memory this name holds, as "12%" or "1.4%"; blank when the total is
+    /// unknown. Two significant figures: whole percent from ten up, one decimal below that, and nothing
+    /// smaller than 0.1% - a column that reaches into hundredths spends its width on noise.
     /// </summary>
-    public string Share => TotalBytes > 0
-        ? (PrivateWorkingSet * 100.0 / TotalBytes).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "%"
-        : string.Empty;
+    public string Share => TotalBytes > 0 ? FormatShare(PrivateWorkingSet * 100.0 / TotalBytes) : string.Empty;
+
+    private static string FormatShare(double percent)
+    {
+        // 9.95 rounds up to ten, which has to be written as "10" or the column grows a third digit
+        var text = percent >= 9.95
+            ? percent.ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+            : Math.Max(percent, 0.1).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+
+        return text + "%";
+    }
 
     /// <summary>Gets the formatted size, in MB below one gigabyte.</summary>
     public string Size => PrivateWorkingSet >= 1024L * 1024 * 1024
