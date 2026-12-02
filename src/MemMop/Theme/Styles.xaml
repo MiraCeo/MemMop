@@ -595,4 +595,39 @@
         </Setter>
     </Style>
 
+    <!-- A tooltip is the one surface that does not belong to the palette: the shell draws it over everything,
+         including a dark window, and a themed tooltip on a themed window reads as a smear. White with black
+         text is legible over every palette, so it is stated outright instead of pulled from the tokens. -->
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="#FFFFFFFF" />
+        <Setter Property="Foreground" Value="#FF000000" />
+        <Setter Property="BorderBrush" Value="#FFBFBFBF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="7,4" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="4"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Resources>
+            <!-- the implicit TextBlock style above paints text with the theme's colour, which would be
+                 unreadable on white; this keeps the popup's text black whatever the palette is -->
+            <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="#FF000000" />
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+            </Style>
+        </Style.Resources>
+    </Style>
+
 </ResourceDictionary>

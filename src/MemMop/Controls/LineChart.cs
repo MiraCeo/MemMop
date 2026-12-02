@@ -26,6 +26,12 @@ public sealed class LineChart : FrameworkElement
     /// <summary>Room reserved at the bottom for the horizontal axis labels.</summary>
     private const double LabelHeight = 16;
 
+    /// <summary>The gutter a bare chart keeps for its scale labels; narrower than the full axis.</summary>
+    private const double ScaleWidth = 30;
+
+    /// <summary>How many gaps the bare scale is divided into: three labelled rules.</summary>
+    private const int ScaleDivisions = 2;
+
     /// <summary>Identifies the <see cref="Values"/> property.</summary>
     public static readonly DependencyProperty ValuesProperty = DependencyProperty.Register(
         nameof(Values), typeof(string), typeof(LineChart),
@@ -44,6 +50,11 @@ public sealed class LineChart : FrameworkElement
     /// <summary>Identifies the <see cref="Bare"/> property.</summary>
     public static readonly DependencyProperty BareProperty = DependencyProperty.Register(
         nameof(Bare), typeof(bool), typeof(LineChart),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Identifies the <see cref="ShowScale"/> property.</summary>
+    public static readonly DependencyProperty ShowScaleProperty = DependencyProperty.Register(
+        nameof(ShowScale), typeof(bool), typeof(LineChart),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>Identifies the <see cref="WindowSeconds"/> property.</summary>
@@ -125,6 +136,17 @@ public sealed class LineChart : FrameworkElement
     {
         get => (bool)GetValue(BareProperty);
         set => SetValue(BareProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a bare chart still shows what it scaled itself to. A line
+    /// scaled to its own readings says nothing on its own: the same shape means ninety percent on one
+    /// machine and forty on another. Three labelled rules in a narrow gutter make it mean something.
+    /// </summary>
+    public bool ShowScale
+    {
+        get => (bool)GetValue(ShowScaleProperty);
+        set => SetValue(ShowScaleProperty, value);
     }
 
     /// <summary>Gets or sets how far back the chart reaches, in seconds.</summary>
@@ -248,7 +270,7 @@ public sealed class LineChart : FrameworkElement
         var maximum = Maximum;
 
         // a bare chart is a sparkline: no axes, no grid, no labels, and the plot fills the whole control
-        var inset = Bare ? 0 : LabelWidth;
+        var inset = Bare ? (ShowScale ? ScaleWidth : 0) : LabelWidth;
         var bottom = Bare ? 0 : LabelHeight;
         var plotWidth = ActualWidth - inset;
         var plotHeight = ActualHeight - bottom;
@@ -354,6 +376,30 @@ public sealed class LineChart : FrameworkElement
             {
                 high = maximum;
                 low = Math.Max(0, high - range);
+            }
+        }
+
+        // The scale, drawn for a chart that scaled itself: three dotted rules across the plot, each labelled
+        // with the share of memory it stands for, in the gutter the inset above reserved for them.
+        if (Bare && ShowScale && LabelBrush != null)
+        {
+            var scalePen = GridBrush != null ? new Pen(GridBrush, 1) { DashStyle = DashStyles.Dot } : null;
+
+            for (var i = 0; i <= ScaleDivisions; i++)
+            {
+                var ratio = i / (double)ScaleDivisions;
+                var y = plotHeight - ratio * plotHeight;
+
+                if (scalePen != null)
+                    context.DrawLine(scalePen, new Point(inset, y), new Point(ActualWidth, y));
+
+                var share = maximum > 0 ? (low + (high - low) * ratio) / maximum : 0;
+                var text = Label(FormatPercent(share), typeface, dpi);
+
+                // the top and bottom labels would hang outside the control, so they are pulled back inside
+                var top = Math.Max(0, Math.Min(plotHeight - text.Height, y - text.Height / 2));
+
+                context.DrawText(text, new Point(inset - text.Width - 5, top));
             }
         }
 

@@ -286,7 +286,8 @@
                                        TextWrapping="Wrap" />
                         </Grid>
 
-                        <!-- the trend, at a glance: no axes, no labels, no markers - the statistics page has those -->
+                        <!-- the trend, at a glance: no axes, no markers - but the scale it scaled itself to,
+                             or the line's height means nothing -->
                         <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0, 14, 0, 0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="*" />
@@ -295,12 +296,15 @@
 
                             <controls:LineChart Grid.Row="0"
                                                 Bare="True"
+                                                ShowScale="True"
                                                 Values="{Binding ChartValues}"
                                                 Maximum="{Binding ChartMaximum}"
                                                 SpanSeconds="{Binding ChartSpanSeconds}"
                                                 WindowSeconds="{Binding ChartWindowSeconds}"
                                                 LineBrush="{DynamicResource Accent}"
                                                 FillBrush="{DynamicResource Accent}"
+                                                GridBrush="{DynamicResource Border}"
+                                                LabelBrush="{DynamicResource TextMuted}"
                                                 Visibility="{Binding HasChartData, Converter={StaticResource BoolToVisibility}}" />
 
                             <TextBlock Grid.Row="0"
