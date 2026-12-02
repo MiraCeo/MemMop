@@ -46,8 +46,11 @@ public static class ProcessUsageReader
             }
         }
 
+        // the share column needs a denominator; total physical memory does not change between refreshes
+        var total = MemorySnapshot.Capture().Total;
+
         var rows = byName
-            .Select(pair => new ProcessUsage(pair.Key, pair.Value.Count, pair.Value.Bytes))
+            .Select(pair => new ProcessUsage(pair.Key, pair.Value.Count, pair.Value.Bytes, total))
             .OrderByDescending(row => row.PrivateWorkingSet)
             .AsEnumerable();
 
