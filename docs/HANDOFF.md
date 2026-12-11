@@ -2,7 +2,9 @@
 
 写给下一个接手的人（或下一个会话的我自己）。目标：**半小时内**知道项目在哪、怎么构建、怎么验证、以及哪些说法已经不成立。
 
-本文件核对时间：**2026-11-07**；**2026-11-28 复核**——构建、探针、截图、git 远程全部重跑，结论见 §九末尾。
+本文件核对时间：**2026-11-07**；**2026-11-28 复核**——构建、探针、截图、git 远程全部重跑，结论见 §九末尾；
+**2026-12-11 复核**——构建、测试、探针重跑，并把 README / SPEC / 本文件 / CLEANUP 里的数字逐条拿去对代码，
+改动与一个新发现的真缺陷见 §六.19。
 下面每一条"实测"都是某一轮真跑出来的，不是从旧文档抄的。
 
 ---
@@ -11,17 +13,17 @@
 
 | 项 | 值 |
 |---|---|
-| 仓库 | `D:\MemMop\MemMop`（分支 `main`，工作区**干净**，HEAD `52881e6`） |
+| 仓库 | `D:\MemMop\MemMop`（分支 `main`，工作区**干净**，核对时 HEAD `bfee1fa`） |
 | 远程 | `https://github.com/MiraCeo/MemMop.git`（public） |
-| 同步状态 | **已推送，本地领先 0 个提交**；共 127 个提交；`v0.9.0` tag 在远程（本地克隆从未 `fetch --tags`，所以本地 `git tag` 是空的） |
+| 同步状态 | **已推送，本地领先 0 个提交**；核对时 148 个提交（本次文档更新是第 149 个）；`v0.9.0` tag 在远程（本地克隆从未 `fetch --tags`，所以本地 `git tag` 是空的） |
 | 发布 | `v0.9.0`，GitHub Release 带 `MemMop.exe` |
-| CI | `.github/workflows/build.yml`：`windows-latest` 跑 `build.ps1` + `probe`，把 exe 作为 artifact 上传 |
-| 形态 | .NET Framework 4.7.2 + WPF，单 exe，产物 **261.5 KB**，无外部依赖 |
+| CI | `.github/workflows/build.yml`：`windows-latest` 跑 `build.ps1`（**出现一个警告就失败**）+ `tools/tests` + `tools/probe`，把 exe 作为 artifact 上传 |
+| 形态 | .NET Framework 4.7.2 + WPF，单 exe，产物 **265.0 KB**，无外部依赖 |
 | 版本 | `0.9.0`（`src/MemMop/MemMop.csproj`），构建时自动附加 git sha |
-| 规模 | `src` 下 51 个 `.cs` / `.xaml`，共 **7470 行**（不含 bin/obj） |
+| 规模 | `src` 下 51 个 `.cs` / `.xaml`，共 **7680 行**（不含 bin/obj） |
 | 测试 | `tools/tests`：65 项纯逻辑，零依赖 runner，`build.ps1` 之后在 CI 里跑 |
 | 许可证 | **GPL v3**（`LICENSE`，原文未改） |
-| 一句话 | 五个页签全部完成，双语 100%，图标、托盘、日志、统计都在；缺安装包和签名 |
+| 一句话 | 五个页签全部完成，双语 100%，图标、托盘、日志、统计都在；缺安装包和签名；**开机自启的存量状态不与计划任务对账**（§六.19） |
 
 **接手第一件事：跑一遍 `build.ps1` 和 `tools/probe`，确认环境能复现。**
 
@@ -41,7 +43,7 @@ src/MemMop/
     AutoStart.cs           登录触发的计划任务（schtasks）
     Privileges.cs          SeProfileSingleProcess / SeDebug 提权
     Log.cs                 写文件（%LOCALAPPDATA%\MemMop\memmop.log），1 MB 轮转
-    Strings.cs             中英两份文案（**没有 JSON**，全部内联在这里，约 90 个属性）
+    Strings.cs             中英两份文案（**没有 JSON**，全部内联在这里，123 个属性）
     MemorySample.cs        一次读数
     MemoryHistory.cs       环形缓冲，每 2 秒一个点，1800 个 = 1 小时
     CleanRecord.cs         一次清理的记录（存稳定名，不存标题）
@@ -52,7 +54,7 @@ src/MemMop/
     TrayService.cs         唯一知道 WinForms 的文件（NotifyIcon + 主题化的 ContextMenuStrip）
     HotkeyService.cs       RegisterHotKey 全局热键
   ViewModel/
-    MainViewModel.cs       1300 行，逻辑都在这里
+    MainViewModel.cs       1353 行，逻辑都在这里
     AreaItem.cs            一个清理区域的行
     StatisticsRows.cs      统计页的两个行类型
   Controls/
@@ -70,7 +72,7 @@ src/MemMop/
 
 | 项 | 事实 |
 |---|---|
-| 设置存放 | `HKCU\SOFTWARE\MemMop`（绿色免安装的前提） |
+| 设置存放 | `HKCU\SOFTWARE\MemMop`，2.x 写 18 个值（绿色免安装的前提）；键里还留着 1.x 的 11 个旧值名（`MemoryAreas`、`CloseToTheNotificationArea`、`AutoOptimizationInterval`…），2.x 既不读也不清理它们 |
 | 日志 | `%LOCALAPPDATA%\MemMop\memmop.log`，超过 1 MB 轮转成 `.1`；**任何路径都不抛异常** |
 | 单实例 | `Mutex("MemMop.SingleInstance")` |
 | 开机自启 | `schtasks /TN MemMop`，最高权限、登录触发，不弹 UAC |
@@ -87,13 +89,13 @@ cd D:\MemMop\MemMop
 pwsh -NoProfile -File build.ps1
 ```
 
-实测输出（2026-11-07）：
+实测输出（2026-12-11）：
 
 ```
   output  : D:\MemMop\MemMop\dist\MemMop.exe
-  version : 0.9.0+86f9abc...
-  size    : 261.5 KB
-  sha256  : E1709A1671D240CDFBABF7F49D49E1975E78E15C42167492A876DBD5EDBAB3A2
+  version : 0.9.0+bfee1fa74933e35b5e557612709e847bf41383f2
+  size    : 265 KB
+  sha256  : 4590C13EEA7DFBB21B4D1BB6012507B8CD2093342DAD05334E50FE355BFC6DAD
   needs   : .NET Framework 4.7.2+ (installed on Windows 10 1803+ and Windows 11)
   beside  : MemMop.exe.config, MemMop.pdb (not required to run)
   shots   : D:\MemMop\MemMop\tools\shot\bin\Release\net472\Shot.exe
@@ -402,7 +404,11 @@ Content="{Binding Source={x:Static core:Strings.Current}, Path=CloseToTray}"
 
 而 `Core/Strings.cs`（`sealed`，当时 95 个属性）**没有 `CloseToTray` 这个属性**。绑定取不到值，
 `Content` 就留空——不报错、不崩溃、编译也过。全仓其余文本都用 `{c:Text}`（67 个键一个不缺），
-只有这一处写作 `Path=`，所以只有这一处漏了。
+当时只有这一处写作 `Path=`，所以只有这一处漏了。
+
+**2026-12-11 复核：`Path=` 现在有 6 处** —— 四个页签头（主页 / 设置 / 白名单 / 关于）、主页页脚的清理按钮、
+这一处关闭到托盘。属性都存在，所以显示正常，但都违反 §九 那条"一律用 `{c:Text}`"的约定：
+它们是下一处静默空白的入口（`Strings` 是 `sealed`，反射路径拼错只有看图才发现）。
 
 修法（已落地）：`Strings.cs` 补一个属性，中英各一份，例如
 
@@ -547,6 +553,64 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 
 数据侧：`ProcessUsage` 多了 `Share` 与 `ShowInstances`，`ProcessUsageReader` 传入总内存（单进程不显示数量）。测试 5 条：占比分母、≥10% 省小数、<10% 留一位、下限 0.1%、单进程不显示数量。
 
+### 19. 文档对齐与一个真缺陷（2026-12-11，用户让"排查问题并更新文档"）
+
+做法：先跑 `build.ps1` / `tools/tests` / `tools/probe`，再把 README、SPEC、本文件、CLEANUP 里的每个数字和说法拿去对代码。
+**不先改文档，先让文档说清它错在哪。**
+
+**验证实测**：`build.ps1` 0 警告 0 错误，产物 265.0 KB / `0.9.0+bfee1fa`；`tools/tests` **65 项通过**；
+`tools/probe` 在工作区里 **16/17**，把 `Probe.exe` 复制到 `%TEMP%` 再跑 **17/17**（§九 那条沙箱结论仍然成立）。
+
+#### 19.1 开机自启的"假勾选"能长期存在（真缺陷，未修）
+
+现象：本机 `HKCU\SOFTWARE\MemMop` 里 `RunOnStartup=1`，而计划任务 `MemMop` 不存在 ——
+`schtasks /Query`、`Get-ScheduledTask`、`TaskCache\Tree`、`System32\Tasks` 四处都查过。
+
+**这个值不是 2.x 写的**：2.x 的 setter 在 `AutoStart.Set` 失败时回滚，不存值。
+也不是 1.x 在 2026-11-01 之后写的：`0f72f09` 起 1.x 同样向计划任务核实。
+**它最可能是继承来的**，证据在事件日志里（Application 日志，源 `忆干二净 MemMop`，共 16 条）：
+
+| 时间 | 事件 |
+|---|---|
+| 2026-10-31 20:13:53 | `Settings migrated from the machine key to the current user key: SOFTWARE\MemMop` |
+| 2026-10-30 19:02 ~ 2026-11-01 14:50 | 其余 15 条全是 `Optimize` 与两条启动异常，**没有一条提到任务或自启** |
+
+链条：上游 WMC 3.0.8 把设置存在 HKLM，自启靠 `HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run` 里的一个 Run 项；
+1.x 的 `Migrator.Run()` 在版本 ≥ 2.9 时**删掉那个 Run 项**（注释写着"改用计划任务以免 UAC"），但**不创建任务**；
+而 1.x 在 2026-11-01 之前既不在启动时按存储值补建任务（`ApplyRunOnStartup(Settings.RunOnStartup)` 是 `0f72f09` 才加的），
+setter 也不核实就存值。所以"值为 1、什么机制都没有"是 1.x 能留下的合法状态，2.x 把它原样读了进来。
+（不能完全排除是 1.x 在 2026-11-01 之前勾选过 —— 那时的 setter 不核实就存值；两种情况留下的现场一样。）
+
+**2.x 的缺口**：`AutoStart.IsEnabled()` 只在 `Set` 里被调用。启动时 `Settings.Load()` 直接信任存储值，
+复选框绑到它，没有任何地方拿它跟计划任务对账。防线只覆盖**切换的那一刻**，覆盖不了**存量的状态** ——
+而 `MainViewModel.RunOnStartup` 的注释写的正是"a check that lies is worse than no check"。
+
+**修法（待决定，没动代码）**：启动时对一次账 —— `Settings.RunOnStartup != AutoStart.IsEnabled()` 时以计划任务为准改写存储值并记一条日志。
+让 getter 每次问计划任务也能解决，但每次重绘都起一个 `schtasks` 进程，不划算。
+本机当前状态二选一：建任务（让设置成真）或把注册表值改成 0（让界面诚实）。**两者都改用户机器状态，没有替用户做。**
+
+**查不到的部分**：计划任务的 Operational 日志在这台机器上是关闭的（`Get-WinEvent -ListLog` 的 `Enabled` 为空），
+所以"任务是何时、被谁删的"没有记录可查，只能靠上面这条链推理。
+
+#### 19.2 文档漂移七处（已改）
+
+| 文件 | 原来写的 | 实际 |
+|---|---|---|
+| SPEC §2.1 | 进程表"前 10 名"、"↓ 按钮" | `ProcessUsageReader.Read(12)`；按钮是自绘扫帚；多了占比列，实例数跟在名字后面；列宽固定 64 / 42 |
+| SPEC §2.1 | 趋势线"80px"、"上方标注窗口长度" | 高度是 `*`（吃满余量）；标签在**下方**；`ShowScale` 加了左侧刻度栏 |
+| README | "尚未完成：自动更新" | SPEC §8 把自动更新列为**非目标**。README 改成"明确不做" |
+| 本文件 §一 | HEAD `52881e6`、127 个提交、CI 只有 build + probe | `bfee1fa`、148 个提交、CI 是 build（零警告门）+ test + probe |
+| 本文件 §二 | `MainViewModel` 1300 行、`Strings` 约 90 个属性 | 1353 行、123 个属性 |
+| 本文件 §六.13 | "全仓其余文本都用 `{c:Text}`，只有这一处写作 `Path=`" | **6 处** `Path=`（四个页签头 + 主页清理按钮 + 关闭到托盘），属性都在所以显示正常，但都违反"一律用 `{c:Text}`" |
+| CLEANUP.md | "仍未 push，本地领先 82 个提交" | 早已推平；该文件加了 §七 现状复核 |
+
+#### 19.3 顺手清掉的两处
+
+- `dist\MemMop.exe` 原本是 `0.9.0+d22137e` 编的，比 HEAD 落后一个提交（最后一次扫帚方向修正没进 exe）。
+  重跑 `build.ps1` 后是 `0.9.0+bfee1fa`。
+- `MemMop\debug.log` 是**搜狗输入法**的运行日志（`SGRenderLog`），不是 MemMop 的，
+  被 `.gitignore` 的 `*.log` 吞掉所以一直没被发现。真正的日志在 `%LOCALAPPDATA%\MemMop\memmop.log`。
+
 ---
 
 
@@ -556,8 +620,8 @@ XAML 不用改（它绑的就是这个名字）。补完跑 `tools/probe`——�
 
 | 文件 | 内容 | 可信度 |
 |---|---|---|
-| `README.md` | 项目介绍、功能、构建、验证、许可证 | **可信**（2026-11-28 更新：CI 徽章、65 项测试、263 KB、七个开关） |
-| `docs/SPEC.md` | 产品规格：界面结构、设置与默认值、行为规则、指标口径 | **可信**（2026-11-28 对照实现核过 §2–§7：重写界面结构、通知改单行、版本与交付物命名更正，未实现的条目已标注） |
+| `README.md` | 项目介绍、功能、构建、验证、许可证 | **可信**（2026-12-11 更新：自动更新改成"明确不做"、进程表补占比列；265 KB、65 项测试、七个开关） |
+| `docs/SPEC.md` | 产品规格：界面结构、设置与默认值、行为规则、指标口径 | **可信**（2026-11-28 对照实现核过 §2–§7：重写界面结构、通知改单行、版本与交付物命名更正，未实现的条目已标注；2026-12-11 改 §2.1：进程表 12 行 / 扫帚 / 占比列、趋势线吃满余量 + 刻度栏） |
 | `docs/MEMORY-API.md` | 每个内存区域用什么系统调用、代价、已知坑 | 可信 |
 | `docs/PROVENANCE.md` | 来源记录 | 可信 |
 | `docs/EDITING.md` | 修改纪律与验证流程 | 可信 |
@@ -578,10 +642,11 @@ MemMop/          仓库（git）
   dist/          构建产物（gitignore）
 refs/wnmc/       MemMop-Archived 的 checkout（旧项目，只读参考）
 MemClean/        旧 MemClean 工具的反编译材料（只读参考）
-tools/mmshots/   21 张截图
+tools/mmshots/   21 张截图（当前状态的一套）
 tools/probe_memory_lists.ps1   探测内核内存列表偏移的独立脚本
+review/         2026-12-02 那轮的过程图（扫帚图标六轮 16 倍放大对比、主页与设置截图）——**不是**当前状态
 docs/            旧副本，不要用
-CLEANUP.md       早期清理计划，已执行完
+CLEANUP.md       早期清理计划，已执行完；2026-12-11 加了现状复核（§七）
 ```
 
 ---
@@ -605,7 +670,10 @@ CLEANUP.md       早期清理计划，已执行完
 | **`ContextMenuStrip` 的 `Region` 会裁掉边框** | 圆角之后四个角缺一块 | 边框也画成圆角路径 |
 | **git over HTTPS 默认不可用**（2026-11-28） | `git push` / `ls-remote` 报 `schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS (0x8009030E)`。看着像缺凭据，其实是 schannel 后端坏了 | 加 `-c http.sslBackend=openssl`，或 `git config --global http.sslBackend openssl`。否则 §一 的『每次提交都推』一步都走不通 |
 | **本地克隆没有 tag**（2026-11-28） | `git tag` 是空的，但远程 `v0.9.0` 存在（指向 `688ac5f`） | 这个克隆从没 `fetch --tags`，不是发布丢了。补一次 `git fetch --tags` |
-| **从工作区里启动的 exe 写不了工作区外**（2026-11-28） | `tools/probe` 的 `log / writes a file` 必然失败（`UnauthorizedAccessException`）。但把**同一个 `Probe.exe` 复制到 `%TEMP%` 再跑就是 ok** | **不是代码缺陷**：DSH 沙箱按可执行文件所在位置设限。所以本机 probe 固定 **16/17**，别当回归；**GitHub runner 没有这个限制**（2026-11-28 已在 CI 上确认：probe 全绿）。`tools/shot` 那句 `can't open file for write !` 也是同一回事——渲染器写临时目录被拒，22 张图照样出 |
+| **从工作区里启动的 exe 写不了工作区外**（2026-11-28） | `tools/probe` 的 `log / writes a file` 必然失败（`UnauthorizedAccessException`）。但把**同一个 `Probe.exe` 复制到 `%TEMP%` 再跑就是 ok** | **不是代码缺陷**：DSH 沙箱按可执行文件所在位置设限。所以本机 probe 固定 **16/17**，别当回归；**GitHub runner 没有这个限制**（2026-11-28 已在 CI 上确认：probe 全绿）。`tools/shot` 那句 `can't open file for write !` 也是同一回事——渲染器写临时目录被拒，21 张图照样出。**2026-12-11 复验：16/17 与 17/17 都仍然成立** |
+| **从 `%TEMP%` 跑探针会写用户的真实日志**（2026-12-11） | `Probe.exe` 复制到 `%TEMP%` 后不再被沙箱拦，于是它的 `log / writes a file` 往 `%LOCALAPPDATA%\MemMop\memmop.log` **追加一行 `probe`** | 验证完把那一行删掉，否则用户的日志里留一条无意义记录。删的时候按字节删（`probe\r\n` 七个字节），别用 `Set-Content` 重写——编码和换行会变 |
+| **计划任务的 Operational 日志默认是关的**（2026-12-11） | 想查"某个任务什么时候被删的"，`Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational'}` 报"找不到任何与指定的选择条件匹配的事件" | **别把这当成"没有事件"的证据**。先用 `Get-WinEvent -ListLog` 看 `Enabled`；这台机器上它是空的，日志根本没开。查历史行为改用 Application 日志（见下一条） |
+| **Application 日志里有 1.x 与早期 2.x 的记录**（2026-12-11） | 源 `忆干二净 MemMop` 16 条（2026-10-30 ~ 11-01，含一条 `Settings migrated from the machine key to the current user key`）；源 `MemMop` 6 条（2.x 早期把日志写进事件日志时的 `started, version …`） | 排查"这个设置值是什么时候来的"先查这里，比翻代码快。2.x 从 2026-11-06 起改成写文件，事件日志里就只剩那 6 条 |
 | **`dotnet test` 起不来**（2026-11-28） | `dotnet test` 报「未能从文件 …xunit.runner.visualstudio.testadapter.dll 加载扩展」，随后「没有可用测试」。`--diag` 里的真因是缺 `Microsoft.Bcl.AsyncInterfaces`（SDK 10 的 test platform 要它） | 加进项目也没用——VSTest 找的是**它自己目录**下那份。所以单测用了自带 runner（§六.15）。CI 上不需要 VSTest，`dotnet run` 直接跑 |
 | **`Path=` 绑定字符串会静默失败** | `{Binding Source={x:Static core:Strings.Current}, Path=X}` 里 `X` 不存在时**不报错、不崩**，直接渲染成空白 | 一律用 `{c:Text}` 标记扩展；`Strings` 是 `sealed`，反射路径拼错只有看图才发现（见 §六.13） |
 
@@ -613,4 +681,5 @@ CLEANUP.md       早期清理计划，已执行完
 
 ## 十、一句话
 
-**功能做完了，文档对齐了，许可证定了，发布过了。剩下的都是"给别人用"才需要的东西。**
+**功能做完了，文档对齐了，许可证定了，发布过了。剩下的都是"给别人用"才需要的东西** ——
+以及一件不是"给别人用"的事：**开机自启的存量状态不与计划任务对账**（§六.19.1，未修）。
